@@ -9,7 +9,7 @@ import { definePlugin } from 'eavekit-web'
 export { INSTANT_FROM, instant, uploadFile, uploadVersion } from './upload.js'
 export { sha256File } from './hashfile.js'
 
-export const drivePlugin = ({ menus = [] } = {}) => definePlugin({ name: 'drive', protocol: '0.1', menus })
+export const drivePlugin = ({ blocks = [] } = {}) => definePlugin({ name: 'drive', protocol: '0.1', blocks })
 
 const BASE = '/files'
 

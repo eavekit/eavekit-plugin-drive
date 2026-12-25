@@ -85,6 +85,7 @@ class Ears(Plugin):
     """听网盘的全部事件。"""
 
     name = "ears"
+    protocol = "0.1"
 
     def __init__(self):
         self.heard = []

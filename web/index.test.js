@@ -1,17 +1,9 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { register } from 'node:module'
 import { test } from 'node:test'
+import './testing.js'
 
-// 检查时不装 vue 和 eavekit-web，给最小的替身
-const fake = {
-  vue: 'export const ref = value => ({ value }), computed = get => ({ get value () { return get() } })',
-  'eavekit-web': 'export const definePlugin = x => x'
-}
-const hook = `const fake = ${JSON.stringify(fake)}
-export const resolve = (name, at, next) => fake[name] ? { url: 'data:text/javascript,' + encodeURIComponent(fake[name]), shortCircuit: true } : next(name, at)`
-register(`data:text/javascript,${encodeURIComponent(hook)}`)
-const { INSTANT_FROM, uploadFile, useFiles, useFolders } = await import('./index.js')
+const { INSTANT_FROM, uploadFile, useFiles, useFolders, drivePlugin } = await import('./index.js')
 const { Sha256 } = await import('./sha256.js')
 
 test('分段算的哈希和一次算的一样', () => {
@@ -51,4 +43,12 @@ test('小文件直接传，大文件先问有没有', async () => {
   const big = new Uint8Array(INSTANT_FROM)
   await uploadFile(host, new File([big], 'b.bin'))
   assert.deepEqual(sent, [['/files', true, null], ['/files', false, createHash('sha256').update(big).digest('hex')], ['/files', true, null]])
+})
+
+test('真的框架收得下，页面的地址没变', async () => {
+  const { createKit } = await import('eavekit-web')
+  const page = { id: 'page', path: '/here', title: '这一页', component: {}, fits: ['page'] }
+  const [block] = createKit({ host: {}, plugins: [drivePlugin({ blocks: [page] })], strict: true }).blocks
+  assert.deepEqual([block.key, block.at], ['drive:/here', ['page']])
+  assert.deepEqual(createKit({ host: {}, plugins: [drivePlugin()], strict: true }).blocks, [])
 })

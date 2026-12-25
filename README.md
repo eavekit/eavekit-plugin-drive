@@ -56,7 +56,7 @@ kit = Kit(Site(), [DrivePlugin(Mine())])
 
 ## 依赖
 
-- 框架 0.1.16 以上。`pymupdf`、`pillow` 做缩略图和 PDF，`python-multipart` 收上传的表单，会一起装上。要在后台安装的，先在站点的环境里装好这三个。
+- 框架 0.1.23 以上。`pymupdf`、`pillow` 做缩略图和 PDF，`python-multipart` 收上传的表单，会一起装上。要在后台安装的，先在站点的环境里装好这三个。
 - 按拼音找要 `pypinyin`，没装也能用。
 - 站点的 `Host` 要有 `step_up` 能力，永久删除之前会调。用默认的存放位置时还要有 `storage`，并写好 `data_dir`；`files_dir`、`derived_dir` 都自己写了的不用。
 - `kit.large_bodies` 里有上传的两个接口，限制请求体大小的站点要放行到 `max_upload_mb`，反向代理也一样。
@@ -214,6 +214,10 @@ kit = Kit(Site(), [DrivePlugin(Mine())])
 - 单个几 GB 的大文件没试过。
 
 ## 升级记录
+
+### 0.2.0
+
+要框架 0.1.23。前端照新写法登记。站点自己传菜单的，`drivePlugin({ menus })` 改成 `drivePlugin({ blocks })`，每一项加 `id` 和 `fits: ['page']`，`path` 不变，挪过的位置还在。没有升级步骤，能直接退回 0.1.4，退回时把站点那一处也改回去。
 
 ### 0.1.4
 
