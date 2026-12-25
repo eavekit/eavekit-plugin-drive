@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>网盘例子</title>
+<script type="importmap">{ "imports": { "vue": "https://cdn.jsdelivr.net/npm/vue@3.5/dist/vue.esm-browser.prod.js", "eavekit-web": "/eavekit-web.js" } }</script>
+<div id="app">
+  <template v-if="!inTrash">
+    <p>
+      <a href="#" @click.prevent="open(null)">全部</a>
+      <template v-for="f in chain"> / <a href="#" @click.prevent="open(f.id)">{{ f.name }}</a></template>
+      <button class="to-trash" @click="showTrash(true)">回收站</button>
+    </p>
+    <p>
+      <input v-model="q" class="q" placeholder="搜名字和正文，拼音也行" @keyup.enter="files.reload()">
+      <button class="mkdir" @click="mkdir">新建文件夹</button>
+      <input type="file" class="up" multiple @change="upload">
+    </p>
+    <ul v-if="!q"><li v-for="f in children" :key="f.id" class="folder">
+      <a href="#" @click.prevent="open(f.id)">{{ f.name }}</a> {{ dir.countOf(f) }} 项 <button @click="run(() => dir.remove(f.id))">删除</button>
+    </li></ul>
+    <p v-if="!files.files.value.length">没有文件</p>
+    <div v-for="f in files.files.value" :key="f.id" class="file">
+      <img v-if="f.derive_state === 'done' && f.preview_key && !broken.has(f.id)" :src="`/api/files/${f.id}/thumb?k=${f.preview_key}`" height="60" alt="" @error="broken.add(f.id)">
+      <a :href="`/api/files/${f.id}/raw?k=${f.raw_key}`" target="_blank">{{ f.name }}</a> 第 {{ f.version }} 版，{{ f.size }} 字节
+      <a :href="`/api/files/download?ids=${f.id}`">下载</a>
+      <label>传新版本 <input type="file" @change="newVersion(f, $event)"></label>
+      <button class="del" @click="run(() => act.remove([f.id]))">删除</button>
+    </div>
+    <button v-if="files.page.value > 1" @click="files.page.value--; files.load()">上一页</button>
+    <button v-if="files.page.value * 20 < files.total.value" @click="files.page.value++; files.load()">下一页</button>
+    <p v-if="work.queued.value">后台还在处理 {{ work.queued.value }} 个</p>
+  </template>
+  <template v-else>
+    <p><b>回收站</b> 满 {{ trash.keepDays.value }} 天自动永久删除 <button class="back" @click="showTrash(false)">返回</button></p>
+    <p v-for="r in trash.rows.value" :key="r.key" class="gone">
+      {{ r.path }} {{ r.name }} <button class="restore" @click="run(() => trash.restore(r))">恢复</button> <button class="purge" @click="run(() => trash.purge(r))">永久删除</button>
+    </p>
+  </template>
+  <p class="note">{{ note }}</p>
+</div>
+<script type="module">
+import { computed, createApp, onUnmounted, reactive, ref } from 'vue'
+import { fileActions, uploadFile, uploadVersion, useFiles, useFolders, useProcessing, useTrash } from '/kit/index.js'
+
+// 出错时抛 Error，data 里带后端给的 need_upload，秒传靠它认出「没有这份内容」
+async function request(method, path, params = {}, body) {
+  const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== ''))
+  const url = `/api${path}${query.size ? (path.includes('?') ? '&' : '?') + query : ''}`
+  const json = body && !(body instanceof FormData)
+  const res = await fetch(url, { method, headers: json ? { 'Content-Type': 'application/json' } : {}, body: json ? JSON.stringify(body) : body })
+  if (res.ok) return res.status === 204 ? null : res.json()
+  const detail = (await res.json().catch(() => ({}))).detail
+  throw Object.assign(new Error(detail?.message || (typeof detail === 'string' ? detail : `HTTP ${res.status}`)), { data: detail })
+}
+const host = { api: {
+  get: (path, params) => request('GET', path, params),
+  post: (path, body) => request('POST', path, {}, body),
+  put: (path, body) => request('PUT', path, {}, body),
+  del: (path, params) => request('DELETE', path, params),
+  uploadPlain: (path, form) => request('POST', path, {}, form)
+} }
+
+createApp({
+  setup() {
+    const note = ref('')
+    const onError = (e) => { note.value = e.message }
+    const here = ref(null)
+    const q = ref('')
+    const inTrash = ref(false)
+    const broken = reactive(new Set())
+    const dir = useFolders(host)
+    const files = useFiles(host, () => (q.value ? { q: q.value } : { folder: here.value ?? 'root' }), { size: 20, onError })
+    const act = fileActions(host)
+    const trash = useTrash(host, dir, { onError })
+    const work = useProcessing(host, { onIdle: () => files.load(), every: 1000 })
+    onUnmounted(work.stop)
+
+    function open(id) {
+      here.value = id
+      q.value = ''
+      files.reload()
+    }
+    async function run(fn) {
+      note.value = ''
+      try { await fn() } catch (e) { onError(e) }
+      files.load()
+    }
+    const mkdir = () => {
+      const name = prompt('文件夹名称')
+      if (name) run(() => dir.create(name, here.value))
+    }
+    const upload = (e) => run(async () => {
+      for (const file of e.target.files) {
+        await uploadFile(host, file, { folder_id: here.value }, { onHash: (n) => { note.value = `核对 ${file.name} ${Math.round((n / file.size) * 100)}%` } })
+      }
+      note.value = '传好了'
+      e.target.value = ''
+      work.watch()
+      await dir.load()
+    })
+    const newVersion = (f, e) => run(async () => {
+      await uploadVersion(host, f.id, e.target.files[0])
+      broken.delete(f.id)
+      work.watch()
+    })
+    async function showTrash(on) {
+      inTrash.value = on
+      note.value = ''
+      if (on) trash.load()
+      else { await dir.load(); files.load() }
+    }
+    dir.load().then(files.load).catch(onError)
+    return {
+      act, broken, chain: computed(() => dir.chain(here.value)), children: computed(() => dir.childrenOf(here.value)),
+      dir, files, inTrash, mkdir, newVersion, note, open, q, run, showTrash, trash, upload, work
+    }
+  }
+}).mount('#app')
+</script>
+</html>
