@@ -34,6 +34,7 @@ class Source:
     visible: Any
     every: Any
     within: Any
+    aside: Any
     open: bool = False
 
 
@@ -56,6 +57,14 @@ def every(db: Session) -> Select:
     return select(FileItem.id).where(FileItem.deleted_at.is_(None))
 
 
+def aside(db: Session) -> Select:
+    tree, skip = drive.load_tree(db, None), set()
+    for f in tree.folders.values():
+        if f.id not in skip and rt.site.aside(f):
+            skip |= {f.id} | tree.descendants(f.id)
+    return select(FileItem.id).where(FileItem.folder_id.in_(skip))
+
+
 def read(db: Session, ids: Collection[int]) -> dict[int, Text]:
     """正文前面放标签和备注，这样按它们也找得到。站点另加的检索词也放。照片里认出的人不放：不是每个看得到照片的人都能按人找。"""
     tree, out = drive.load_tree(db, None), {}
@@ -74,4 +83,4 @@ def look(db: Session, user: Any, ids: Collection[int]) -> dict[int, Shown]:
     return {i: Shown(name, rt.site.link(i)) for i, name in rows}
 
 
-FILES = Source("file", "文件", read, visible, every, within)
+FILES = Source("file", "文件", read, visible, every, within, aside)

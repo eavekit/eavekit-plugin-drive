@@ -22,8 +22,9 @@ EXTENSIONS = "pdf,doc,docx,xls,xlsx,ppt,pptx,txt,md,csv,jpg,jpeg,png,gif,bmp,web
 class DrivePlugin(Plugin):
     name = ports.NAME
     title = "网盘"
+    tags = ("文件",)
     protocol = "0.1"
-    version = "0.1.2"
+    version = "0.1.3"
     project = "eavekit/eavekit-plugin-drive"
     needs = ("step_up",)
     uses = ("vault", "search")

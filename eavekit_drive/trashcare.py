@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import logging
 import re
-import shutil
 from collections import defaultdict
 from datetime import timedelta
 
@@ -118,7 +117,7 @@ def _drop_derived(db: Session, sha: str | None) -> None:
     if not sha or not re.fullmatch(r"[0-9a-f]{64}", sha):
         return
     if not any(db.scalar(select(m.id).where(m.sha256 == sha).limit(1)) for m in (FileItem, FileVersion, PurgeHold)):
-        shutil.rmtree(derive.derived_dir(sha), ignore_errors=True)
+        derive.drop(sha)
 
 
 def release_holds(db: Session) -> int:

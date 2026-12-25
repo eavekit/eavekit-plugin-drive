@@ -7,7 +7,7 @@ from test_drive import png
 
 from eavekit_drive import DriveHost, finding, trashcare
 from eavekit_drive import service as drive
-from eavekit_drive.models import Folder
+from eavekit_drive.models import FileItem, Folder
 from eavekit_drive.ports import rt
 
 PLAIN = "files:view files:download files:upload files:edit files:delete"
@@ -91,8 +91,6 @@ def test_indexes_come_with_the_tables(lab):
 def test_photos_for_the_album(lab):
     """给照片识别的：看得到的和网盘一样，标签能搜到，人名搜不到。"""
     from sqlalchemy import select
-
-    from eavekit_drive.models import FileItem
 
     boss, ann, it = lab.client(BOSS), lab.client(PLAIN, 2), lab.kit.service("files.photos")
     secret = boss.post("/files/folders", json={"name": "内部", "restricted": True}).json()["id"]
@@ -209,8 +207,6 @@ def test_restored_files_are_looked_up_again(lab):
 
 
 def test_only_known_labels_are_searchable(lab):
-    from eavekit_drive.models import FileItem
-
     me, it = lab.client(BOSS), lab.kit.service("files.photos")
     a = up(me, "一.png", png())
     rt.queue.run_pending()
@@ -245,8 +241,6 @@ def test_restricted_inside_private_stays_private(lab, monkeypatch):
 
 
 def test_the_place_and_paths_are_kept_back(lab):
-    from eavekit_drive.models import FileItem
-
     a = up(lab.client(BOSS), "坏.png", b"not a picture")
     rt.queue.run_pending()
     with lab.site.session() as db:
@@ -257,3 +251,36 @@ def test_the_place_and_paths_are_kept_back(lab):
     assert "gps" not in got.json()["meta"] and str(lab.site.folder) not in got.text and "处理不了" in got.text
     assert lab.client(PLAIN, 2).get(f"/files/{a}").json()["meta"]["gps"]
     assert lab.client("files:upload", 3).post("/files", files={"file": ("a.txt", b"x")}).status_code == 403
+
+
+def test_only_our_own_pictures_are_dropped(lab):
+    from eavekit_drive import derive
+
+    me = lab.client(BOSS)
+    a = up(me, "一.png", png())
+    rt.queue.run_pending()
+    with lab.site.session() as db:
+        sha = db.get(FileItem, a).sha256
+    home = derive.derived_dir(sha)
+    for name in ("faces/1.jpg", "p110/1.jpg"):
+        (home / name).parent.mkdir(exist_ok=True)
+        (home / name).write_bytes(b"x")
+    derive.drop(sha)
+    assert [str(p.relative_to(home)) for p in home.rglob("*") if p.is_file()] == ["faces/1.jpg"]
+    (home / "faces/1.jpg").unlink()
+    (home / "faces").rmdir()
+    derive.drop(sha)
+    derive.drop(sha)
+    assert not home.exists()
+
+
+def test_folders_put_aside(lab, monkeypatch):
+    boss = lab.client(BOSS)
+    top = folder(boss, "素材")
+    a = up(boss, "标志.txt", folder_id=folder(boss, "里层", top))
+    up(boss, "别的.txt", b"x")
+    monkeypatch.setattr(type(rt.site), "aside", lambda self, f: f.id == top)
+    with lab.site.session() as db:
+        assert set(db.scalars(finding.aside(db))) == {a}
+        monkeypatch.undo()
+        assert set(db.scalars(finding.aside(db))) == set()

@@ -46,6 +46,7 @@ kit = Kit(Site(), [DrivePlugin(Mine())])
 | `isolate` | 在本进程里做缩略图和 PDF。坏文件会撑爆内存，对外的站点要放进子进程 |
 | `ensure_local`、`stored`、`prefetch` | 原文件都在这台服务器上 |
 | `take_upload` | 没有分块上传 |
+| `aside` | 资料问答不跳过任何文件夹，要检索 0.2.1 |
 | `link` | 打开文件的页面是 `/drive?file=编号` |
 | `used_by`、`upload_hints`、`downloaded`、`tell` | 不提醒、不建议、不记录、不通知 |
 | `text_fields`、`person_match` | 不抽字段，不能按人找 |
@@ -211,6 +212,13 @@ kit = Kit(Site(), [DrivePlugin(Mine())])
 - 单个几 GB 的大文件没试过。
 
 ## 升级记录
+
+### 0.1.3
+
+- 永久删除后清缩略图时，只删网盘自己做的。站点在同一个目录下放了别的，例如人脸小图，不会被一起删掉。
+- 站点能让资料问答跳过某些文件夹，见 `DriveHost.aside`。
+
+没有升级步骤，能直接退回 0.1.2。
 
 ### 0.1.2
 

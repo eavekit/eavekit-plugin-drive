@@ -69,6 +69,21 @@ def derived_dir(sha: str) -> Path:
     return conf().derived_dir / sha[:2] / sha
 
 
+def drop(sha: str) -> None:
+    """只删本模块自己做的：目录下的文件和页面图。别的子目录是站点放的，例如人脸小图，由放的一方删。"""
+    home = derived_dir(sha)
+    for p in home.glob("*"):
+        if p.is_dir() and not p.is_symlink():
+            if re.fullmatch(r"p\d+", p.name):
+                shutil.rmtree(p, ignore_errors=True)
+        else:
+            p.unlink(missing_ok=True)
+    try:
+        home.rmdir()
+    except OSError:  # 还有别人的东西，或者本来就没有
+        pass
+
+
 def thumb_path(sha: str) -> Path:
     return derived_dir(sha) / "thumb.jpg"
 

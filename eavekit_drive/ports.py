@@ -89,6 +89,10 @@ class DriveHost:
 
     # ---------------- 只读内容 ----------------
 
+    def aside(self, folder: Folder) -> bool:
+        """资料问答不指定文件夹时要不要跳过它和它下面的，例如什么都提一句的素材库。搜索照样搜得到。"""
+        return False
+
     def folder_lock(self, folder: Folder) -> str | None:
         """由站点维护、不许改的文件夹返回提示语，其余返回 None。"""
         return None
