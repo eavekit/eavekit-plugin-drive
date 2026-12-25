@@ -62,8 +62,9 @@ class DriveHost:
         return set()
 
     def visible_meta(self, meta: dict[str, Any] | None, user: Any) -> dict[str, Any]:
-        """文件 meta 里能给这个人看的部分。"""
-        return {k: v for k, v in (meta or {}).items() if k != "gallery"}
+        """文件 meta 里能给这个人看的部分。拍摄的位置只给能下载原文件的人。"""
+        hide = {"gallery"} if can(user, "files:download") else {"gallery", "gps"}
+        return {k: v for k, v in (meta or {}).items() if k not in hide}
 
     def person_match(self, db: Session, user: Any) -> Callable[[str], Any] | None:
         """能按人找照片的站点返回一个函数：搜索词 → FileItem 上的查询条件，照片里有这个人就算命中。没有返回 None。"""
@@ -196,7 +197,7 @@ class DriveHost:
 
         不改时是图集里的地点、事件和场景，没有人名：不是每个看得到照片的人都能按人找。"""
         labels = (item.meta or {}).get("gallery") or {}
-        return {f"g_{k}": v for k, v in labels.items() if v and k != "people"}
+        return {f"g_{k}": labels[k] for k in ("place", "event", "event_note", "scenes") if labels.get(k)}
 
 
 class Runtime:

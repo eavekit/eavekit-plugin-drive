@@ -190,7 +190,7 @@ def test_bare_host_is_strict(make):
     assert c.delete("/files/purge", headers=BOSS, params={"ids": f["id"]}).status_code == 403  # 谁都不是管理员
 
     host = rt.site
-    assert host.visible_meta({"gallery": {"people": ["张三"]}, "make": "X"}, None) == {"make": "X"}
+    assert host.visible_meta({"gallery": {"people": ["张三"]}, "make": "X"}, SimpleNamespace(id=1)) == {"make": "X"}
     for path, code in (("2026/01/none.pdf", 410), ("../../etc/passwd", 410)):
         assert host.local_path(path) is None
         with pytest.raises(HTTPException) as e:

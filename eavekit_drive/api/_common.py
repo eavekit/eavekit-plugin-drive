@@ -24,9 +24,9 @@ class Guards:
         self.AnyUser = Annotated[Any, host.user()]  # 登录了就行，接口里再用 require_admin 核对
         self.Viewer = Annotated[Any, host.user("files:view")]
         self.Downloader = Annotated[Any, host.user("files:view", "files:download")]
-        self.Uploader = Annotated[Any, host.user("files:upload")]
-        self.Editor = Annotated[Any, host.user("files:edit")]
-        self.Deleter = Annotated[Any, host.user("files:delete")]
+        self.Uploader = Annotated[Any, host.user("files:view", "files:upload")]
+        self.Editor = Annotated[Any, host.user("files:view", "files:edit")]
+        self.Deleter = Annotated[Any, host.user("files:view", "files:delete")]
 
 
 def parse_ids(ids: str) -> list[int]:

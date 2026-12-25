@@ -11,7 +11,7 @@ from .processing import save_text
 
 
 def copy_item(db: Session, src: FileItem, folder_id: int | None, user: str) -> FileItem:
-    meta = {k: v for k, v in (src.meta or {}).items() if k != "edited"}
+    meta = {k: v for k, v in (src.meta or {}).items() if k not in ("edited", "gallery")}  # 图集的归类跟着原来那张，副本由图集自己重新归
     item = FileItem(name=drive.unique_file_name(db, folder_id, src.name), file_type=src.file_type,
                     status=src.status, size=src.size, ext=src.ext, storage_path=src.storage_path, remark=src.remark,
                     created_by=user, folder_id=folder_id, sha256=src.sha256, version=1, tags=list(src.tags or []),

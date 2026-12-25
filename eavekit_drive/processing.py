@@ -21,7 +21,7 @@ log = logging.getLogger(__name__)
 # 一个文件最多处理这么久，坏文件不能一直占着队列
 TIMEOUT = 300
 # 这些 meta 是从文件内容里算出来的，内容换了就作废；来源、品牌、训练产物标记等其余的跟着文件走
-CONTENT_META = ("lqip", "motion", "taken_at", "make", "model", "gps", "fields", "ocr", "duration", "video_size")
+CONTENT_META = ("lqip", "motion", "taken_at", "make", "model", "gps", "fields", "ocr", "duration", "video_size", "gallery")
 
 
 class Queue:
@@ -135,7 +135,7 @@ class LocalQueue(Queue):
                 res = work.call("derive", path, ext, sha, timeout=TIMEOUT)
             except Exception as e:  # noqa: BLE001  坏文件只记错误，不影响别的
                 log.warning("处理文件 %s 失败：%s", fid, e)
-                err = f"{type(e).__name__}: {e}"[:500]
+                err = "这个文件处理不了，可能是坏的"  # 原文里有服务器上的路径，只记日志
             item = db.get(FileItem, fid, with_for_update=True, populate_existing=True)
             if item is None or item.storage_path != path or item.derive_state != "queued":
                 db.rollback()  # 期间内容换了或者删了，这次结果不要，换了的还排着

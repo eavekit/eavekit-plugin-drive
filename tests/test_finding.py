@@ -206,3 +206,54 @@ def test_restored_files_are_looked_up_again(lab):
     lab.search.told.clear()
     me.post("/files/restore", params={"ids": i})
     assert ("changed", "file", [i]) in lab.search.told
+
+
+def test_only_known_labels_are_searchable(lab):
+    from eavekit_drive.models import FileItem
+
+    me, it = lab.client(BOSS), lab.kit.service("files.photos")
+    a = up(me, "一.png", png())
+    rt.queue.run_pending()
+    with lab.site.session() as db:
+        it.set_labels(db, db.get(FileItem, a), {"people": ["张三"], "faces": ["李四"], "place": "太湖"})
+        db.commit()
+        assert set(rt.site.extra_terms(db.get(FileItem, a))) == {"g_place"}
+    b = me.post("/files/copy", json={"file_ids": [a]}).status_code
+    assert b == 201
+    assert me.post(f"/files/{a}/versions", files={"file": ("二.png", png((9, 9)))}).status_code == 201
+    with lab.site.session() as db:
+        assert all("gallery" not in (f.meta or {}) for f in db.query(FileItem))
+    assert me.get("/files", params={"q": "太湖"}).json()["items"] == []
+
+
+def test_restricted_inside_private_stays_private(lab, monkeypatch):
+    monkeypatch.setattr(rt, "site", Tasks())
+    ann, other, box = lab.client(f"{PLAIN}", 2), lab.client(BOSS, 3), private(lab)
+    with lab.site.session() as db:
+        inner = Folder(name="里层", restricted=True, parent_id=box)
+        db.add(inner)
+        db.commit()
+        inner = inner.id
+    monkeypatch.setattr(Tasks, "granted_folders", lambda self, db, user: {inner}, raising=False)
+    assert ann.post("/files/move", json={"folder_ids": [inner], "target_id": None}).status_code == 403
+    ann.delete(f"/files/folders/{inner}")
+    with lab.site.session() as db:
+        db.get(Folder, inner).deleted_at = db.get(Folder, box).deleted_at = drive.utcnow()
+        db.commit()
+    assert ann.post("/files/restore", params={"folder_ids": inner}).status_code == 409
+    assert "里层" not in str(other.get("/files/folders").json())
+
+
+def test_the_place_and_paths_are_kept_back(lab):
+    from eavekit_drive.models import FileItem
+
+    a = up(lab.client(BOSS), "坏.png", b"not a picture")
+    rt.queue.run_pending()
+    with lab.site.session() as db:
+        f = db.get(FileItem, a)
+        f.meta = {**f.meta, "gps": [31.2, 120.1]}
+        db.commit()
+    got = lab.client("files:view", 3).get(f"/files/{a}")
+    assert "gps" not in got.json()["meta"] and str(lab.site.folder) not in got.text and "处理不了" in got.text
+    assert lab.client(PLAIN, 2).get(f"/files/{a}").json()["meta"]["gps"]
+    assert lab.client("files:upload", 3).post("/files", files={"file": ("a.txt", b"x")}).status_code == 403

@@ -120,8 +120,17 @@ def closed(f: Folder) -> bool:
     return bool(f.restricted) or is_private_folder(f)
 
 
+def keeps_closed(tree: Tree, f: Folder) -> bool:
+    """这个文件夹换到哪里都和现在一样严：自己是私有的，或者是受限的、外面又没有私有的。"""
+    root = tree.folders.get(restricted_root(tree, f.parent_id) or 0)
+    return is_private_folder(f) or bool(f.restricted) and not (root and is_private_folder(root))
+
+
 def restricted_root(tree: Tree, folder_id: int | None) -> int | None:
-    """folder_id 所在的受限范围：自己或最近一层受限祖先的 id；不在任何受限文件夹里时返回 None。私有文件夹也算受限。"""
+    """folder_id 所在的受限范围：自己或最近一层受限祖先的 id；不在任何受限文件夹里时返回 None。私有文件夹也算受限，
+    而且里面再套受限的也按外面那层私有的算：有 files:restricted 的人进得去受限的，进不去私有的。"""
+    if private := next((f.id for f in tree.path(folder_id) if is_private_folder(f)), None):
+        return private
     for f in reversed(tree.path(folder_id)):
         if closed(f):
             return f.id

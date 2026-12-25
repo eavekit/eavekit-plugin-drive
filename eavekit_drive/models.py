@@ -23,6 +23,7 @@ class FileItem(Base):
     """支撑材料。文件实体在磁盘上，storage_path 是相对 {storage_dir}/files 的路径。"""
 
     __tablename__ = "files"
+    __table_args__ = {"sqlite_autoincrement": True}  # 编号不重用，不然旧签名能打开后来的文件
 
     id: Mapped[int] = mapped_column(BigId, primary_key=True)
     name: Mapped[str] = mapped_column(String(255), index=True)

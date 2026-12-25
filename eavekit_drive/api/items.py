@@ -210,7 +210,7 @@ def add(router: APIRouter, g: Guards) -> None:
         folders = [drive.get_folder(tree, fid) for fid in body.folder_ids]
         # 受限文件夹本身移到哪里都还是受限的；它外面的不受限子文件夹和文件不能借「移动」挪出受限范围
         drive.guard_leave_restricted(tree, user, [i.folder_id for i in moving] +
-                                     [f.parent_id for f in folders if not drive.closed(f)], body.target_id, "移动")
+                                     [f.parent_id for f in folders if not drive.keeps_closed(tree, f)], body.target_id, "移动")
         for item in moving:
             if item.folder_id != body.target_id:
                 item.folder_id = body.target_id
@@ -253,7 +253,7 @@ def add(router: APIRouter, g: Guards) -> None:
                 raise HTTPException(404, "回收站里没有这个文件夹")
             if f.parent_id is not None and f.parent_id not in tree.folders:
                 # 自己就是受限或私有的，放到根目录也还是
-                f.parent_id = None if drive.closed(f) else _restore_place(tree, tree_all, f.parent_id)
+                f.parent_id = None if drive.keeps_closed(tree_all, f) else _restore_place(tree, tree_all, f.parent_id)
             f.deleted_at = None
             f.name = drive.unique_folder_name(db, f.parent_id, f.name, exclude=f.id)
             names.append(f.name + "/")
