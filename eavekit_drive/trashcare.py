@@ -9,6 +9,8 @@
 from __future__ import annotations
 
 import logging
+import re
+import shutil
 from collections import defaultdict
 from datetime import timedelta
 
@@ -17,8 +19,8 @@ from sqlalchemy import delete as sa_delete
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import derive, storage
 from . import service as drive
-from . import storage
 from .models import FileItem, FileText, FileVersion, Folder, PurgeHold
 from .ports import can, emit, rt, setting
 
@@ -39,8 +41,16 @@ def check_owner(user, owners: list[str], what: str) -> None:
         raise HTTPException(403, f"只能删除自己上传的{what}；要删别人的，请让上传人或管理员来删")
 
 
+def see_all(db: Session, tree: drive.Tree, f: Folder, include_trashed: bool = False) -> None:
+    """这个文件夹里的每一层都看得到才放行。tree 是这个人的。"""
+    if drive.load_tree(db, None, include_trashed).descendants(f.id) - set(tree.folders):
+        raise HTTPException(403, "里面有你看不到的内容，请管理员来删")
+
+
 def check_folder(db: Session, user, tree: drive.Tree, f: Folder) -> None:
-    """只有 files:delete 的人：文件夹是自己建的，里面的子文件夹和文件也都是自己的，才能整个删。"""
+    """里面有自己看不到的，谁都不能整个删：不然受限的内容会跟着没了，还没人知道。
+    只有 files:delete 的人：文件夹是自己建的，里面的子文件夹和文件也都是自己的，才能整个删。"""
+    see_all(db, tree, f)
     if can_delete_any(user):
         return
     sub = tree.descendants(f.id) | {f.id}
@@ -103,6 +113,14 @@ def purge_folder(db: Session, f: Folder, by: str) -> None:
     db.execute(sa_delete(Folder).where(Folder.id.in_(sub)))
 
 
+def _drop_derived(db: Session, sha: str | None) -> None:
+    """这份内容没有任何记录在用、也不在留存期里了，缩略图和页面图一起删，不能原文件没了图还在。"""
+    if not sha or not re.fullmatch(r"[0-9a-f]{64}", sha):
+        return
+    if not any(db.scalar(select(m.id).where(m.sha256 == sha).limit(1)) for m in (FileItem, FileVersion, PurgeHold)):
+        shutil.rmtree(derive.derived_dir(sha), ignore_errors=True)
+
+
 def release_holds(db: Session) -> int:
     n = 0
     for h in db.scalars(select(PurgeHold).where(PurgeHold.hold_until <= drive.utcnow()).limit(500)).all():
@@ -111,6 +129,8 @@ def release_holds(db: Session) -> int:
         if not still and not drive.path_in_use(db, h.storage_path):
             storage.remove(h.storage_path)
         db.delete(h)
+        db.flush()
+        _drop_derived(db, h.sha256)
         n += 1
     db.commit()
     return n

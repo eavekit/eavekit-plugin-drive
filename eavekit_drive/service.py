@@ -115,10 +115,15 @@ def load_tree(db: Session, user: Any | None, include_trashed: bool = False) -> T
     return Tree(ok, can_download=user is None or can(user, "files:download"))
 
 
+def closed(f: Folder) -> bool:
+    """不是人人看得到的：受限的，和私有的。"""
+    return bool(f.restricted) or is_private_folder(f)
+
+
 def restricted_root(tree: Tree, folder_id: int | None) -> int | None:
-    """folder_id 所在的受限范围：自己或最近一层受限祖先的 id；不在任何受限文件夹里时返回 None。"""
+    """folder_id 所在的受限范围：自己或最近一层受限祖先的 id；不在任何受限文件夹里时返回 None。私有文件夹也算受限。"""
     for f in reversed(tree.path(folder_id)):
-        if f.restricted:
+        if closed(f):
             return f.id
     return None
 

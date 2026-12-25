@@ -192,8 +192,11 @@ class DriveHost:
         return {}
 
     def extra_terms(self, item: FileItem) -> dict[str, Any]:
-        """检索词里另加的：名称 → 值。所有搜得到这个文件的人都能用它搜到，不要放不能给人看的。"""
-        return {}
+        """检索词里另加的：名称 → 值。所有搜得到这个文件的人都能用它搜到，不要放不能给人看的。
+
+        不改时是图集里的地点、事件和场景，没有人名：不是每个看得到照片的人都能按人找。"""
+        labels = (item.meta or {}).get("gallery") or {}
+        return {f"g_{k}": v for k, v in labels.items() if v and k != "people"}
 
 
 class Runtime:
@@ -228,11 +231,16 @@ def username(user: Any) -> str:
 
 def emit(name: str, db: Session, item: FileItem, *args: Any) -> None:
     rt.kit.emit(name, db, item, *args)
+    if name == "file.text":
+        reindex(db, item)
+    elif name == "file.purged" and (search := rt.kit.service("search")):
+        search.forget(db, "file", [item.id])
+
+
+def reindex(db: Session, item: FileItem) -> None:
+    """请检索重新取一次这个文件。没装检索就什么也不做。"""
     if search := rt.kit.service("search"):
-        if name == "file.text":
-            search.changed(db, "file", [item.id])
-        elif name == "file.purged":
-            search.forget(db, "file", [item.id])
+        search.changed(db, "file", [item.id])
 
 
 def require_admin(db: Session, request: Request, user: Any, what: str) -> None:

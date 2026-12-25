@@ -233,7 +233,7 @@ def add(router: APIRouter, g: Guards) -> None:
         def copy_folder(src: Folder, parent_id: int | None) -> None:
             nonlocal n
             new = Folder(name=drive.unique_folder_name(db, parent_id, src.name), parent_id=parent_id,
-                         restricted=src.restricted, created_by=username(user), sort=src.sort)
+                         restricted=drive.closed(src), created_by=username(user), sort=src.sort)
             db.add(new)
             db.flush()
             for it in by_folder.get(src.id, []):

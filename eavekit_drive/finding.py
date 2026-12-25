@@ -57,12 +57,13 @@ def every(db: Session) -> Select:
 
 
 def read(db: Session, ids: Collection[int]) -> dict[int, Text]:
-    """正文前面放标签和备注，这样按它们也找得到。照片里认出的人不放：不是每个看得到照片的人都能按人找。"""
+    """正文前面放标签和备注，这样按它们也找得到。站点另加的检索词也放。照片里认出的人不放：不是每个看得到照片的人都能按人找。"""
     tree, out = drive.load_tree(db, None), {}
     rows = db.execute(select(FileItem, FileText.content).outerjoin(FileText, FileText.file_id == FileItem.id)
                       .where(FileItem.id.in_(ids), FileItem.deleted_at.is_(None)))
     for f, content in rows:
-        about = "；".join(x for x in ("、".join(f.tags or []), f.remark or "") if x)
+        marks = [str(y) for x in rt.site.extra_terms(f).values() for y in (x if isinstance(x, list | tuple) else [x])]
+        about = "；".join(x for x in ("、".join(f.tags or []), f.remark or "", "、".join(marks)) if x)
         extra = {"file_id": f.id, "name": f.name, "ext": f.ext, "preview_key": drive.sign(f.id), "path": "/" + "/".join(d.name for d in tree.path(f.folder_id))}
         out[f.id] = Text(f.name, "\n".join(x for x in (about, content or "") if x), drive.aware(f.updated_at or f.created_at), extra)
     return out

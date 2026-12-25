@@ -3,8 +3,11 @@
 import pytest
 from eavekit.testing import Me
 from fastapi import HTTPException
+from test_drive import png
 
-from eavekit_drive import finding
+from eavekit_drive import DriveHost, finding, trashcare
+from eavekit_drive import service as drive
+from eavekit_drive.models import Folder
 from eavekit_drive.ports import rt
 
 PLAIN = "files:view files:download files:upload files:edit files:delete"
@@ -83,3 +86,123 @@ def test_indexes_come_with_the_tables(lab):
     if lab.site.engine().dialect.name == "postgresql":
         with lab.site.session() as db:
             assert {"ix_file_texts_tsv", "ix_files_name_py_trgm"} <= set(db.scalars(text("SELECT indexname FROM pg_indexes")))
+
+
+def test_photos_for_the_album(lab):
+    """给照片识别的：看得到的和网盘一样，标签能搜到，人名搜不到。"""
+    from sqlalchemy import select
+
+    from eavekit_drive.models import FileItem
+
+    boss, ann, it = lab.client(BOSS), lab.client(PLAIN, 2), lab.kit.service("files.photos")
+    secret = boss.post("/files/folders", json={"name": "内部", "restricted": True}).json()["id"]
+    a, b, note = up(ann, "一.png", png()), up(boss, "二.PNG", png((30, 30)), folder_id=secret), up(ann, "三.txt")
+    rt.queue.run_pending()
+    plain, admin = Me(2, frozenset(PLAIN.split())), Me(1, frozenset(BOSS.split()))
+    with lab.site.session() as db:
+        ids = lambda stmt: set(db.scalars(stmt.with_only_columns(FileItem.id)))
+        base, pic = select(FileItem), db.get(FileItem, a)
+        assert ids(it.images(it.visible(db, plain, base))) == {a} and ids(it.images(it.visible(db, admin, base))) == {a, b}
+        assert it.takes(pic) and not it.takes(db.get(FileItem, note)) and it.show(pic)["width"] == 600 and it.path(db, pic).read_bytes() == png()
+        assert ids(it.in_folder(db, admin, base, str(secret), True)) == {b} == ids(it.in_folder(db, admin, base, str(secret), False))
+        for folder, code in ((str(secret), 404), ("x", 400)):
+            with pytest.raises(HTTPException) as e:
+                it.in_folder(db, plain, base, folder, False)
+            assert e.value.status_code == code
+        it.set_labels(db, pic, {"people": ["张三"], "place": "太湖", "scenes": ["湖泊", "合影"]})
+        it.save_text(db, pic, "水站", {"engine": "x"})
+        it.save_text(db, pic, "", {"engine": "x"})
+        db.commit()
+        assert ids(it.search(db, base, "太湖")) == ids(it.search(db, base, "合影")) == ids(it.search(db, base, "水站")) == {a}
+        assert ids(it.search(db, base, "张三")) == set() and "张三" not in finding.read(db, [a])[a].body and "太湖" in finding.read(db, [a])[a].body
+    assert "张三" not in ann.get(f"/files/{a}").text
+
+
+class Tasks(DriveHost):
+    """2 号能进私有的任务附件。"""
+
+    def private_folders(self, db, user, folders):
+        return {f.id for f in folders} if user.id == 2 else set()
+
+
+def folder(me, name, parent=None, **more):
+    return me.post("/files/folders", json={"name": name, "parent_id": parent, **more}).json()["id"]
+
+
+def private(lab, parent=None):
+    with lab.site.session() as db:
+        f = Folder(name="任务附件", system="task:1", restricted=False, parent_id=parent)
+        db.add(f)
+        db.commit()
+        return f.id
+
+
+def test_a_folder_with_something_unseen_stays(lab):
+    boss, ann = lab.client(BOSS), lab.client(PLAIN, 2)
+    top = folder(ann, "安的")
+    inner = folder(boss, "合同", top, restricted=True)
+    up(boss, "合同.txt", folder_id=inner)
+    r = ann.delete(f"/files/folders/{top}")
+    assert r.status_code == 403 and "看不到" in r.json()["detail"] and "合同" not in r.json()["detail"]
+    assert lab.client(f"{PLAIN} files:delete_any", 3).delete(f"/files/folders/{top}").status_code == 403
+    assert boss.delete(f"/files/folders/{top}").status_code == 204
+    assert lab.client("files:view files:purge", 3).delete("/files/purge", params={"folder_ids": top}).status_code == 403
+    assert boss.delete("/files/purge", params={"folder_ids": top}).status_code == 204
+
+
+def test_purge_only_what_one_can_see(lab):
+    boss = lab.client(BOSS)
+    secret = folder(boss, "内部", restricted=True)
+    i = up(boss, "工资.txt", folder_id=secret)
+    boss.delete("/files", params={"ids": i})
+    assert lab.client("files:purge", 3).delete("/files/purge", params={"ids": i}).status_code == 403
+    cleaner = lab.client("files:view files:purge", 3)
+    boss.delete(f"/files/folders/{secret}")
+    assert cleaner.delete("/files/purge", params={"ids": i}).status_code == 404
+    assert cleaner.delete("/files/purge", params={"folder_ids": secret}).status_code == 404
+    assert boss.delete("/files/purge", params={"ids": i}).status_code == 204
+
+
+def test_pictures_go_with_the_original(lab):
+    me, data = lab.client(BOSS), png()
+    a, b = up(me, "身份证.png", data), up(me, "同一张.png", data)
+    rt.queue.run_pending()
+    made = lambda: [p for p in rt.site.derived_dir().rglob("*") if p.is_file()]
+    assert made()
+    lab.site.stored["purge_hold_days"] = 0
+    for i, left in ((a, True), (b, False)):  # 还有一个在用的，图留着
+        me.delete("/files", params={"ids": i})
+        assert me.delete("/files/purge", params={"ids": i}).status_code == 204
+        with lab.site.session() as db:
+            trashcare.release_holds(db)
+        assert bool(made()) is left
+    assert [p for p in rt.site.files_dir().rglob("*") if p.is_file()] == []
+
+
+def test_private_folders_do_not_leak(lab, monkeypatch):
+    monkeypatch.setattr(rt, "site", Tasks())
+    ann, bob, root = lab.client(PLAIN, 2), lab.client(PLAIN, 3), folder(lab.client(PLAIN, 2), "公开")
+    box = private(lab)
+    i = up(ann, "附件.txt", folder_id=box)
+    for path in ("move", "copy"):
+        assert ann.post(f"/files/{path}", json={"file_ids": [i], "target_id": root}).status_code == 403
+    assert ann.post("/files/copy", json={"folder_ids": [box], "target_id": root}).status_code == 403
+    ann.delete("/files", params={"ids": i})
+    with lab.site.session() as db:
+        db.get(Folder, box).deleted_at = drive.utcnow()
+        db.commit()
+    assert ann.post("/files/restore", params={"ids": i}).status_code == 409
+    assert ann.post("/files/restore", params={"folder_ids": box}).status_code == 204
+    assert ann.post("/files/restore", params={"ids": i}).status_code == 204
+    # 有「受限文件夹」权限、又进得去的人能复制，得到的是受限的
+    assert lab.client(f"{PLAIN} files:restricted", 2).post("/files/copy", json={"folder_ids": [box], "target_id": root}).status_code == 201
+    assert [f["name"] for f in bob.get("/files/folders").json()] == ["公开"] and bob.get("/files").json()["items"] == []
+
+
+def test_restored_files_are_looked_up_again(lab):
+    me = lab.client(BOSS)
+    i = up(me, "a.txt")
+    me.delete("/files", params={"ids": i})
+    lab.search.told.clear()
+    me.post("/files/restore", params={"ids": i})
+    assert ("changed", "file", [i]) in lab.search.told

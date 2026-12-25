@@ -48,7 +48,8 @@ kit = Kit(Site(), [DrivePlugin(Mine())])
 | `take_upload` | 没有分块上传 |
 | `link` | 打开文件的页面是 `/drive?file=编号` |
 | `used_by`、`upload_hints`、`downloaded`、`tell` | 不提醒、不建议、不记录、不通知 |
-| `text_fields`、`extra_terms`、`person_match` | 不抽字段，检索里不另加词，不能按人找 |
+| `text_fields`、`person_match` | 不抽字段，不能按人找 |
+| `extra_terms` | 检索里加上照片识别给的地点、事件和场景，没有人名 |
 
 ## 依赖
 
@@ -86,7 +87,7 @@ kit = Kit(Site(), [DrivePlugin(Mine())])
 | `file.text` | 正文、名称、标签或备注变了 | 会话、文件、正文 |
 | `file.purged` | 永久删除之前 | 会话、文件 |
 
-照片识别插件听其中三个，两个都装上就能连起来。检索不用听事件，见「依赖」。
+照片识别插件听其中三个。它还用网盘提供的能力 `files.photos` 知道有哪些照片、谁看得到，两个都装上就连起来了，不用写代码。检索不用听事件，见「依赖」。
 
 ## 设置
 
@@ -131,7 +132,7 @@ kit = Kit(Site(), [DrivePlugin(Mine())])
 | `DELETE /files` | `files:delete` | 放进回收站，删别人的要有 `files:delete_any` |
 | `GET /files/trash` | `files:view` | 回收站 |
 | `POST /files/restore` | `files:view` | 从回收站恢复 |
-| `DELETE /files/purge` | 管理员 | 永久删除，只能删回收站里的 |
+| `DELETE /files/purge` | `files:view`、管理员 | 永久删除，只能删回收站里自己看得到的 |
 | `GET /files/usage` | `files:view` | 删除前看这些文件在别处有没有用着 |
 | `GET /files/jobs` | `files:view` | 后台处理队列的概况 |
 | `GET /files/tags` | `files:view` | 用过的标签和次数 |
@@ -210,6 +211,23 @@ kit = Kit(Site(), [DrivePlugin(Mine())])
 - 单个几 GB 的大文件没试过。
 
 ## 升级记录
+
+### 0.1.1
+
+照审查改了五处：
+
+- 文件夹里有自己看不到的内容，不能整个放进回收站，永久删除也一样。以前会把受限的内容一起删掉。
+- 永久删除要 `files:view`，并且只能删自己看得到的。
+- 原文件过了留存期真删时，没有别的文件在用的，缩略图和 PDF 页面图一起删。
+- 私有文件夹没标受限的，里面的东西不会再因为恢复、移动、复制跑到外面。复制出来的文件夹是受限的。
+- 从回收站恢复的文件，全站检索一分钟内能找到。
+
+另外：
+
+- 提供能力 `files.photos`，照片识别装上就能用网盘里的照片。
+- 照片的地点、事件、场景进检索，人名不进。自己写了 `extra_terms` 的不变。
+
+没有升级步骤，能直接退回 0.1.0。
 
 ### 0.1.0
 

@@ -10,6 +10,7 @@ from fastapi import APIRouter
 
 from . import finding, indexes, ports, pyindex, trashcare  # noqa: F401  pyindex 登记了文件名拼音的钩子
 from .models import Base
+from .photos import Photos
 from .ports import DriveHost, rt
 from .processing import LocalQueue, Queue
 
@@ -22,10 +23,11 @@ class DrivePlugin(Plugin):
     name = ports.NAME
     title = "网盘"
     protocol = "0.1"
-    version = "0.1.0"
+    version = "0.1.1"
     project = "eavekit/eavekit-plugin-drive"
     needs = ("step_up",)
     uses = ("vault", "search")
+    provides = ("files.photos",)
     kinds = (Kind("file", "文件", finding.look),)
     sources = (finding.FILES,)
     large_bodies = (("POST", "/files"), ("POST", "/files/{file_id}/versions"))
@@ -62,6 +64,7 @@ class DrivePlugin(Plugin):
     def setup(self, kit: Kit) -> None:
         super().setup(kit)
         rt.kit, rt.site, rt.queue = kit, self.site, self.queue
+        kit.provide("files.photos", Photos())
 
     def routers(self) -> Sequence[APIRouter]:
         from .api import build  # 用到时才引入：做缩略图的子进程也要引入本包，不必带上接口

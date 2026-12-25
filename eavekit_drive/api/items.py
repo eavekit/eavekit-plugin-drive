@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from .. import pdf, ports, storage, trashcare
 from .. import service as drive
-from ..models import FileItem, FileText, FileVersion, Folder
+from ..models import FileItem, FileText, FileVersion
 from ..ports import can, require_admin, rt, username
 from ..processing import save_text
 from ..schemas import FileBrief, FileDetail, FileOut, FileUpdate, MoveIn
@@ -74,7 +74,7 @@ def _restore_place(tree: drive.Tree, tree_all: drive.Tree, folder_id: int | None
 
 
 def add(router: APIRouter, g: Guards) -> None:
-    Viewer, Uploader, Editor, Deleter, AnyUser, DB = g.Viewer, g.Uploader, g.Editor, g.Deleter, g.AnyUser, g.DB
+    Viewer, Uploader, Editor, Deleter, DB = g.Viewer, g.Uploader, g.Editor, g.Deleter, g.DB
 
     @router.get("/{file_id}", response_model=FileDetail)
     def get_file(file_id: int, user: Viewer, db: DB):
@@ -210,7 +210,7 @@ def add(router: APIRouter, g: Guards) -> None:
         folders = [drive.get_folder(tree, fid) for fid in body.folder_ids]
         # 受限文件夹本身移到哪里都还是受限的；它外面的不受限子文件夹和文件不能借「移动」挪出受限范围
         drive.guard_leave_restricted(tree, user, [i.folder_id for i in moving] +
-                                     [f.parent_id for f in folders if not f.restricted], body.target_id, "移动")
+                                     [f.parent_id for f in folders if not drive.closed(f)], body.target_id, "移动")
         for item in moving:
             if item.folder_id != body.target_id:
                 item.folder_id = body.target_id
@@ -252,8 +252,8 @@ def add(router: APIRouter, g: Guards) -> None:
             if f is None or f.deleted_at is None:
                 raise HTTPException(404, "回收站里没有这个文件夹")
             if f.parent_id is not None and f.parent_id not in tree.folders:
-                # 自己就是受限的，放到根目录也还是受限
-                f.parent_id = None if f.restricted else _restore_place(tree, tree_all, f.parent_id)
+                # 自己就是受限或私有的，放到根目录也还是
+                f.parent_id = None if drive.closed(f) else _restore_place(tree, tree_all, f.parent_id)
             f.deleted_at = None
             f.name = drive.unique_folder_name(db, f.parent_id, f.name, exclude=f.id)
             names.append(f.name + "/")
@@ -271,26 +271,33 @@ def add(router: APIRouter, g: Guards) -> None:
             item.updated_by = username(user)
             names.append(item.name)
             db.flush()
+            ports.reindex(db, item)  # 在回收站里时检索可能已经把它去掉了
         if names:
             rt.host.audit(db, user, "file.restore", "、".join(names[:5]) + (f" 等 {len(names)} 项" if len(names) > 5 else ""),
                   request=request)
         db.commit()
 
     @router.delete("/purge", status_code=204)
-    def purge(user: AnyUser, db: DB, request: Request, ids: str = "", folder_ids: str = ""):
+    def purge(user: Viewer, db: DB, request: Request, ids: str = "", folder_ids: str = ""):
         """彻底删除（仅超级管理员）：只删回收站里的。记录马上删掉，原文件再留几天才真删
         （trashcare.py），这期间还能从服务器上找回。"""
         require_admin(db, request, user, "永久删除文件")
+        tree = drive.load_tree(db, user, include_trashed=True)
         for fid in [int(x) for x in folder_ids.split(",") if x.strip()]:
-            f = db.get(Folder, fid)
-            if f is None or f.deleted_at is None:
+            f = tree.folders.get(fid)
+            if f is None:
+                raise HTTPException(404, "回收站里没有这个文件夹")
+            trashcare.see_all(db, tree, f, include_trashed=True)
+            if f.deleted_at is None:
                 raise HTTPException(400, "只能彻底删除回收站里的文件夹")
             trashcare.purge_folder(db, f, username(user))
             rt.host.audit(db, user, "folder.purge", f.name)
             db.flush()
         for fid in [int(x) for x in ids.split(",") if x.strip()]:
             item = db.get(FileItem, fid)
-            if item is None or item.deleted_at is None:
+            if item is None or not tree.visible(item.folder_id):
+                raise HTTPException(404, "回收站里没有这个文件")
+            if item.deleted_at is None:
                 raise HTTPException(400, "只能彻底删除回收站里的文件")
             name = item.name
             trashcare.purge_file(db, item, username(user))
