@@ -24,9 +24,9 @@ class DrivePlugin(Plugin):
     title = "网盘"
     tags = ("文件",)
     protocol = "0.1"
-    version = "0.1.3"
+    version = "0.1.4"
     project = "eavekit/eavekit-plugin-drive"
-    needs = ("step_up",)
+    needs = ("storage", "step_up")  # 站点自己放文件的不用 storage，见 __init__
     uses = ("vault", "search")
     provides = ("files.photos",)
     kinds = (Kind("file", "文件", finding.look),)
@@ -61,6 +61,9 @@ class DrivePlugin(Plugin):
 
     def __init__(self, site: DriveHost | None = None, queue: Queue | None = None) -> None:
         self.site, self.queue = site or DriveHost(), queue or LocalQueue()
+        own = type(self.site)
+        if own.files_dir is not DriveHost.files_dir and own.derived_dir is not DriveHost.derived_dir:
+            self.needs = ("step_up",)
 
     def setup(self, kit: Kit) -> None:
         super().setup(kit)

@@ -5,6 +5,7 @@ import io
 import os
 import time
 from datetime import timedelta
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -209,6 +210,20 @@ def test_signatures(make):
     assert DriveHost().check_sign(a["raw_key"], "raw", a["id"]) is False  # 每个站点的钥匙不一样
     c.delete("/files", headers=BOSS, params={"ids": a["id"]})
     assert raw(a["id"], a["raw_key"]).status_code == 404
+
+
+def test_says_it_needs_a_place_for_files():
+    """插件管理照 needs 在安装前试放一个文件。只有两个目录都由站点自己给，才不用。"""
+    class Half(DriveHost):
+        def files_dir(self):
+            return Path("/a")
+
+    class Own(Half):
+        def derived_dir(self):
+            return Path("/b")
+
+    assert "storage" in DrivePlugin.needs and "storage" in DrivePlugin().needs and "storage" in DrivePlugin(Half()).needs
+    assert DrivePlugin(Own()).needs == ("step_up",)
 
 
 def test_purge_needs_admin_and_step_up(make):
