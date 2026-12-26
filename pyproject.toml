@@ -4,6 +4,8 @@ version = "0.2.1+eave"  # 发版改这里、插件类里的 version、web/packag
 description = "网盘：文件夹、上传秒传、历史版本、回收站、预览和检索"
 readme = "README.md"
 requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 dependencies = ["eavekit>=0.1.25,<0.2", "python-multipart>=0.0.9", "pymupdf>=1.24", "pillow>=10"]
 
 [project.optional-dependencies]
