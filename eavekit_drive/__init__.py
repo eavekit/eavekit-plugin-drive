@@ -24,7 +24,7 @@ class DrivePlugin(Plugin):
     title = "网盘"
     tags = ("文件",)
     protocol = "0.1"
-    version = "0.2.0"
+    version = "0.2.1"
     project = "eavekit/eavekit-plugin-drive"
     needs = ("storage", "step_up")  # 站点自己放文件的不用 storage，见 __init__
     uses = ("vault", "search")

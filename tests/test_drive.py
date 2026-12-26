@@ -9,7 +9,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from eavekit import Host, Kit, KitError, Plugin
+from eavekit import Host, Kit, KitError, Plugin, fit
+from eavekit.sql import wipe
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -98,9 +99,8 @@ def make(tmp_path):
     """装好网盘，返回能发请求的客户端，上面挂着 kit、site、queue、ears。"""
     old = dict(vars(rt))
     if url := os.environ.get("EAVEKIT_TEST_DB"):
-        eng = create_engine(url)
-        with eng.begin() as c:
-            c.exec_driver_sql("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
+        eng = fit(create_engine(url))
+        wipe(eng)
     else:
         eng = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
 

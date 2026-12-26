@@ -15,7 +15,7 @@ from datetime import timedelta
 
 from fastapi import HTTPException
 from sqlalchemy import delete as sa_delete
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from . import derive, storage
@@ -107,8 +107,9 @@ def purge_folder(db: Session, f: Folder, by: str) -> None:
     sub = tree_all.descendants(f.id) | {f.id}
     for item in db.scalars(select(FileItem).where(FileItem.folder_id.in_(sub))).all():
         purge_file(db, item, by)
-    # 一条语句一起删：逐个删时父文件夹可能排在子文件夹前面，PostgreSQL 会因外键报错。会话里的也随之移除，调用方能看出已经没了
+    # 先松开上下级再一条语句一起删，不然父文件夹排在前面时外键会报错。会话里的也随之移除，调用方能看出已经没了
     db.flush()
+    db.execute(update(Folder).where(Folder.id.in_(sub)).values(parent_id=None))
     db.execute(sa_delete(Folder).where(Folder.id.in_(sub)))
 
 
