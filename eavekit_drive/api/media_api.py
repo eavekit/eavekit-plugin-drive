@@ -10,13 +10,13 @@ from .. import service as drive
 from ..models import FileItem
 from ..ports import can
 from ..schemas import FileOut
-from ._common import Guards, alive, file_out
+from ._common import Guards, alive, file_out, takes
 
 
 def add(router: APIRouter, g: Guards) -> None:
     Viewer, DB = g.Viewer, g.DB
 
-    @router.post("/{file_id}/poster", response_model=FileOut)
+    @takes(router, "/{file_id}/poster", Viewer, lambda: media.POSTER_MAX_BYTES, response_model=FileOut)
     def set_poster(
         file_id: int,
         user: Viewer,

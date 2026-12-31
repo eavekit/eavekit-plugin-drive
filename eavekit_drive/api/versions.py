@@ -13,7 +13,7 @@ from ..ports import rt, username
 from ..processing import content_changed
 from ..schemas import FileOut, VersionOut
 from . import instant
-from ._common import Guards, alive, check_ext, download_name, file_out, pick, store
+from ._common import Guards, alive, check_ext, download_name, file_out, pick, store, takes
 
 # ---------------- 版本 ----------------
 
@@ -53,7 +53,7 @@ def add(router: APIRouter, g: Guards) -> None:
         item = alive(db, [file_id], drive.load_tree(db, user))[0]
         return db.scalars(select(FileVersion).where(FileVersion.file_id == item.id).order_by(FileVersion.version.desc())).all()
 
-    @router.post("/{file_id}/versions", response_model=FileOut, status_code=201)
+    @takes(router, "/{file_id}/versions", Editor, response_model=FileOut, status_code=201)
     def new_version(file_id: int, user: Editor, db: DB, file: Annotated[UploadFile | None, File()] = None,
                     upload_id: Annotated[str | None, Form()] = None,
                     sha256: Annotated[str | None, Form(max_length=64, description="秒传，同 POST /files")] = None,
