@@ -37,13 +37,13 @@ def check_owner(user, owners: list[str], what: str) -> None:
         return
     others = sorted({o for o in owners if o != rt.site.username(user)})
     if others:
-        raise HTTPException(403, f"只能删除自己上传的{what}；要删别人的，请让上传人或管理员来删")
+        raise HTTPException(403, f"只能删除自己上传的{what}；如需删除他人的文件，请联系上传者或管理员")
 
 
 def see_all(db: Session, tree: drive.Tree, f: Folder, include_trashed: bool = False) -> None:
     """这个文件夹里的每一层都看得到才放行。tree 是这个人的。"""
     if drive.load_tree(db, None, include_trashed).descendants(f.id) - set(tree.folders):
-        raise HTTPException(403, "里面有你看不到的内容，请管理员来删")
+        raise HTTPException(403, "其中包含你无权查看的内容，请联系管理员删除")
 
 
 def check_folder(db: Session, user, tree: drive.Tree, f: Folder) -> None:
@@ -66,7 +66,7 @@ def after_trash(db: Session, user, items: list[FileItem], request=None) -> None:
         if i.created_by and i.created_by != me:
             by_owner[i.created_by].append(i.name)
     for owner, files in by_owner.items():
-        rt.site.tell(db, owner, "file.trashed", f"{rt.site.display_name(user)} 把你上传的 {len(files)} 个文件放进了回收站",
+        rt.site.tell(db, owner, "file.trashed", f"{rt.site.display_name(user)} 把你上传的 {len(files)} 个文件移入回收站",
                      "、".join(files[:10]), "/drive?view=trash")
 
 
@@ -154,7 +154,7 @@ def auto_empty(db: Session) -> dict[str, int]:
     for who, items in due.items():
         day = min(drive.aware(i.deleted_at) for i in items).date().isoformat()
         out["reminded"] += rt.site.tell(db, who, "file.trash_expiring",
-                                        f"回收站里你删的 {len(items)} 个文件 {REMIND_DAYS} 天内会被永久删除",
+                                        f"你删除的 {len(items)} 个文件将在 {REMIND_DAYS} 天内从回收站永久删除",
                                         "、".join(i.name for i in items[:10]), "/drive?view=trash", f"trash-expiring:{day}")
     # 到期：先清文件夹（连同里面的），再清单个文件
     # 逐项提交：一项出错只跳过它，不能让整个回收站从此清不动

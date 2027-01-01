@@ -55,7 +55,7 @@ def add(router: APIRouter, g: Guards) -> None:
         srcs = all_local(db, items)
         counts = [item.page_count or pdf.page_count(src) for item, src in zip(items, srcs, strict=False)]
         if sum(counts) > MAX_JPG_PAGES:
-            raise HTTPException(400, f"一次最多转 {MAX_JPG_PAGES} 页，这次选了 {sum(counts)} 页，请分批转")
+            raise HTTPException(400, f"单次最多转换 {MAX_JPG_PAGES} 页，已选 {sum(counts)} 页，请分批转换")
         log_download(db, user, request, "jpg", items)
         rt.host.release(db)  # 渲染可能要一两分钟：期间不占数据库连接
         try:
@@ -66,7 +66,7 @@ def add(router: APIRouter, g: Guards) -> None:
                 out = work.call("render_pages", str(src), sha, list(range(1, n + 1)), dpi)
                 pages.append((item, [Path(p) for p in out]))
         except MemoryError:
-            raise HTTPException(400, "页面太大，转图片时内存不够，请在电脑上转") from None
+            raise HTTPException(400, "页面过大，服务器内存不足，请下载后在本机转换") from None
         except (RuntimeError, ValueError) as e:  # PyMuPDF 打不开时抛 RuntimeError 的子类
             raise HTTPException(400, f"PDF 无法解析：{e}") from None
         if len(pages) == 1 and len(pages[0][1]) == 1:

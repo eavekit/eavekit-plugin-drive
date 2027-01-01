@@ -135,7 +135,7 @@ class LocalQueue(Queue):
                 res = work.call("derive", path, ext, sha, timeout=TIMEOUT)
             except Exception as e:  # noqa: BLE001  坏文件只记错误，不影响别的
                 log.warning("处理文件 %s 失败：%s", fid, e)
-                err = "这个文件处理不了，可能是坏的"  # 原文里有服务器上的路径，只记日志
+                err = "无法处理此文件，文件可能已损坏"  # 原文里有服务器上的路径，只记日志
             item = db.get(FileItem, fid, with_for_update=True, populate_existing=True)
             if item is None or item.storage_path != path or item.derive_state != "queued":
                 db.rollback()  # 期间内容换了或者删了，这次结果不要，换了的还排着

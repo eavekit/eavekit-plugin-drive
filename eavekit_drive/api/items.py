@@ -39,7 +39,7 @@ def _source_meta(source_mtime: str | None) -> dict:
     try:
         datetime.fromisoformat(source_mtime.replace("Z", "+00:00"))
     except ValueError:
-        raise HTTPException(400, "source_mtime 格式不对，要用 ISO 8601") from None
+        raise HTTPException(400, "source_mtime 格式错误，应为 ISO 8601") from None
     return {"source_mtime": source_mtime}
 
 
@@ -70,7 +70,7 @@ def _restore_place(tree: drive.Tree, tree_all: drive.Tree, folder_id: int | None
             if drive.restricted_root(tree, f.id) == root:
                 return f.id
             break
-    raise HTTPException(409, f"原来的受限文件夹「{tree_all.folders[root].name}」也在回收站里，请先恢复它")
+    raise HTTPException(409, f"原来的受限文件夹“{tree_all.folders[root].name}”也在回收站中，请先恢复该文件夹")
 
 
 def add(router: APIRouter, g: Guards) -> None:
@@ -128,7 +128,7 @@ def add(router: APIRouter, g: Guards) -> None:
         ports.guard_folder(tree, folder_id)
         parts = drive.split_rel_path(rel_path) if rel_path else []
         if on_conflict == "version" and not can(user, "files:edit"):
-            raise HTTPException(403, "没有编辑权限，不能把同名文件存成新版本")
+            raise HTTPException(403, "没有编辑权限，不能将同名文件保存为新版本")
         if file is None and not upload_id and sha256:
             original = Path(filename or "").name
             ext = check_ext(original)
@@ -220,7 +220,7 @@ def add(router: APIRouter, g: Guards) -> None:
         for fid in body.folder_ids:
             f = drive.get_folder(tree, fid)
             if body.target_id is not None and (body.target_id == f.id or body.target_id in tree.descendants(f.id)):
-                raise HTTPException(400, f"不能把「{f.name}」移到它自己里面")
+                raise HTTPException(400, f"不能将“{f.name}”移动到自身")
             if f.parent_id != body.target_id:
                 f.parent_id = body.target_id
                 f.name = drive.unique_folder_name(db, body.target_id, f.name, exclude=f.id)
@@ -250,7 +250,7 @@ def add(router: APIRouter, g: Guards) -> None:
         for fid in [int(x) for x in folder_ids.split(",") if x.strip()]:
             f = tree_all.folders.get(fid)
             if f is None or f.deleted_at is None:
-                raise HTTPException(404, "回收站里没有这个文件夹")
+                raise HTTPException(404, "回收站中不存在此文件夹")
             if f.parent_id is not None and f.parent_id not in tree.folders:
                 # 自己就是受限或私有的，放到根目录也还是
                 f.parent_id = None if drive.keeps_closed(tree_all, f) else _restore_place(tree, tree_all, f.parent_id)
@@ -263,7 +263,7 @@ def add(router: APIRouter, g: Guards) -> None:
             item = db.get(FileItem, fid)
             # 看不到原文件夹（受限、私有项目）就当不存在，不能借恢复把文件挪到根目录给所有人看
             if item is None or item.deleted_at is None or not tree_all.visible(item.folder_id):
-                raise HTTPException(404, "回收站里没有这个文件")
+                raise HTTPException(404, "回收站中不存在此文件")
             if not tree.visible(item.folder_id):  # 原文件夹自己也在回收站里
                 item.folder_id = _restore_place(tree, tree_all, item.folder_id)
             item.deleted_at = None
@@ -286,19 +286,19 @@ def add(router: APIRouter, g: Guards) -> None:
         for fid in [int(x) for x in folder_ids.split(",") if x.strip()]:
             f = tree.folders.get(fid)
             if f is None:
-                raise HTTPException(404, "回收站里没有这个文件夹")
+                raise HTTPException(404, "回收站中不存在此文件夹")
             trashcare.see_all(db, tree, f, include_trashed=True)
             if f.deleted_at is None:
-                raise HTTPException(400, "只能彻底删除回收站里的文件夹")
+                raise HTTPException(400, "只能永久删除回收站中的文件夹")
             trashcare.purge_folder(db, f, username(user))
             rt.host.audit(db, user, "folder.purge", f.name)
             db.flush()
         for fid in [int(x) for x in ids.split(",") if x.strip()]:
             item = db.get(FileItem, fid)
             if item is None or not tree.visible(item.folder_id):
-                raise HTTPException(404, "回收站里没有这个文件")
+                raise HTTPException(404, "回收站中不存在此文件")
             if item.deleted_at is None:
-                raise HTTPException(400, "只能彻底删除回收站里的文件")
+                raise HTTPException(400, "只能永久删除回收站中的文件")
             name = item.name
             trashcare.purge_file(db, item, username(user))
             rt.host.audit(db, user, "file.purge", name)

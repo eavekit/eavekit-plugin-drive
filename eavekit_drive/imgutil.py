@@ -19,7 +19,7 @@ def check_pixels(img: Image.Image, limit: int = MAX_INLINE_PIXELS) -> None:
     """
     w, h = img.size
     if w * h > limit:
-        raise ValueError(f"图片尺寸太大，{w}×{h}，请先缩小到 {limit // 10000} 万像素以内")
+        raise ValueError(f"图片尺寸过大，{w}×{h}，请先缩小到 {limit // 10000} 万像素以内")
 
 
 def flatten(img: Image.Image) -> Image.Image:

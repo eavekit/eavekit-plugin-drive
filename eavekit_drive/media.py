@@ -47,12 +47,12 @@ def has_poster(item) -> bool:
 def save_poster(sha: str, data: bytes) -> str | None:
     """把浏览器截的一帧存成缩略图，返回模糊占位。不是图片时抛 ValueError。"""
     if len(data) > POSTER_MAX_BYTES:
-        raise ValueError("封面图太大")
+        raise ValueError("封面图片过大，请压缩后重试")
     side = conf().thumb_side
     try:
         with Image.open(io.BytesIO(data)) as im:
             if im.format not in ("JPEG", "PNG", "WEBP"):
-                raise ValueError("封面只收 JPG、PNG、WebP")
+                raise ValueError("封面仅支持 JPG、PNG 和 WebP")
             im.draft("RGB", (side * 2, side * 2))  # JPEG 按缩小比例解码
             check_pixels(im)
             im = ImageOps.exif_transpose(im).convert("RGB")

@@ -35,7 +35,7 @@ def add(router: APIRouter, g: Guards) -> None:
         drive.get_folder(tree, body.parent_id)
         ports.guard_folder(tree, body.parent_id)
         if body.restricted and not can(user, "files:restricted"):
-            raise HTTPException(403, "没有权限建受限文件夹")
+            raise HTTPException(403, "没有权限创建受限文件夹")
         name = drive.unique_folder_name(db, body.parent_id, drive.clean_name(body.name))
         f = Folder(name=name, parent_id=body.parent_id, restricted=body.restricted, created_by=username(user))
         db.add(f)
@@ -56,7 +56,7 @@ def add(router: APIRouter, g: Guards) -> None:
             f.restricted = body.restricted
         if body.storage:
             if not rt.site.is_admin(user):
-                raise HTTPException(403, "只有超级管理员能改存储级别")
+                raise HTTPException(403, "只有超级管理员可以更改存储级别")
             f.replicas = body.replicas or None
             f.server_copy = body.server_copy
             rt.host.audit(db, user, "folder.storage", f.name, f"replicas={f.replicas} server_copy={f.server_copy}")

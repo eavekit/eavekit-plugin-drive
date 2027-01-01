@@ -146,7 +146,7 @@ def guard_leave_restricted(tree: Tree, user: Any, sources: list[int | None], tar
     for fid in sources:
         src = restricted_root(tree, fid)
         if src is not None and src != dest:
-            raise HTTPException(403, f"受限文件夹里的内容不能{verb}到它外面，需要「受限文件夹」权限")
+            raise HTTPException(403, f"没有“查看受限文件夹”权限，不能将其中的内容{verb}到外部")
 
 
 def get_folder(tree: Tree, folder_id: int | None) -> Folder | None:
@@ -167,11 +167,11 @@ def split_rel_path(rel: str) -> list[str]:
     parts = [p.strip() for p in (rel or "").replace("\\", "/").split("/")]
     parts = [p for p in parts if p and p != "."]
     if any(p == ".." for p in parts):
-        raise HTTPException(400, "路径里不能有 ..")
+        raise HTTPException(400, "路径不能包含 ..")
     if parts and re.fullmatch(r"[A-Za-z]:", parts[0]):
-        raise HTTPException(400, "只能用相对路径")
+        raise HTTPException(400, "只能使用相对路径")
     if len(parts) > MAX_PATH_DEPTH:
-        raise HTTPException(400, f"目录层级太深，最多 {MAX_PATH_DEPTH} 层")
+        raise HTTPException(400, f"文件夹层级过深，最多 {MAX_PATH_DEPTH} 层")
     return [clean_name(p) for p in parts]
 
 

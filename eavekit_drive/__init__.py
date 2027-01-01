@@ -24,7 +24,7 @@ class DrivePlugin(Plugin):
     title = "网盘"
     tags = ("文件",)
     protocol = "0.1"
-    version = "0.2.2"
+    version = "0.2.3"
     project = "eavekit/eavekit-plugin-drive"
     needs = ("storage", "step_up")  # 站点自己放文件的不用 storage，见 __init__
     uses = ("vault", "search")
@@ -34,23 +34,23 @@ class DrivePlugin(Plugin):
     large_bodies = (("POST", "/files"), ("POST", "/files/{file_id}/versions"))
     metadata = Base.metadata
     permissions = (
-        Permission("files:view", "看文件列表和预览", "网盘"),
+        Permission("files:view", "查看文件列表和预览", "网盘"),
         Permission("files:download", "下载原文件", "网盘"),
         Permission("files:upload", "上传、新建和复制", "网盘"),
-        Permission("files:edit", "改名、移动、编辑和传新版本", "网盘"),
-        Permission("files:delete", "删自己上传的文件", "网盘"),
-        Permission("files:delete_any", "删任何人的文件", "网盘"),
-        Permission("files:restricted", "看受限文件夹", "网盘"),
-        Permission("files:purge", "永久删除、删历史版本", "网盘"),
+        Permission("files:edit", "重命名、移动、编辑和上传新版本", "网盘"),
+        Permission("files:delete", "删除自己上传的文件", "网盘"),
+        Permission("files:delete_any", "删除任何人的文件", "网盘"),
+        Permission("files:restricted", "查看受限文件夹", "网盘"),
+        Permission("files:purge", "永久删除文件和历史版本", "网盘"),
     )
     settings = (
         Setting("max_upload_mb", "单个文件上限", 200, unit="MB", least=1, most=102400),
-        Setting("allowed_extensions", "允许上传的扩展名", EXTENSIONS, "逗号分隔"),
-        Setting("trash_keep_days", "回收站保留天数", 30, "满了自动永久删除，0 就是不自动删", unit="天", least=0, most=3650),
-        Setting("purge_hold_days", "永久删除后原文件再留几天", 7, unit="天", least=0, most=3650),
+        Setting("allowed_extensions", "允许上传的扩展名", EXTENSIONS, "多个用逗号分隔"),
+        Setting("trash_keep_days", "回收站保留天数", 30, "到期后自动永久删除，0 表示不自动删除", unit="天", least=0, most=3650),
+        Setting("purge_hold_days", "永久删除后的原文件保留天数", 7, unit="天", least=0, most=3650),
         Setting("thumb_side", "缩略图边长", 480, unit="像素", least=32, most=2000),
         Setting("preview_dpi", "PDF 预览的分辨率", 110, unit="DPI", least=36, most=400),
-        Setting("preview_max_pages", "PDF 预先生成多少页", 60, "更多的页打开时再做", unit="页", least=1, most=5000),
+        Setting("preview_max_pages", "PDF 预先生成页数", 60, "其余页面在打开时生成", unit="页", least=1, most=5000),
         Setting("pdf_dpi", "PDF 转图片的分辨率", 300, unit="DPI", least=36, most=600),
     )
     migrations = (Migration("search_indexes", lambda db: indexes.create(db.connection()), new_site=True),)

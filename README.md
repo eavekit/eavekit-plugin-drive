@@ -136,10 +136,10 @@ kit = Kit(Site(), [DrivePlugin(Mine())])
 | `max_upload_mb` | 单个文件上限 | 200 | 单位 MB |
 | `allowed_extensions` | 允许上传的扩展名 | 常见文档、图片、压缩包和音视频 | 多个用逗号分隔 |
 | `trash_keep_days` | 回收站保留天数 | 30 | 到期后自动永久删除，0 表示不自动删除 |
-| `purge_hold_days` | 永久删除后原文件再留几天 | 7 | 到期后从磁盘上删除原文件 |
+| `purge_hold_days` | 永久删除后的原文件保留天数 | 7 | 到期后从磁盘上删除原文件 |
 | `thumb_side` | 缩略图边长 | 480 | 单位像素 |
 | `preview_dpi` | PDF 预览的分辨率 | 110 | 用于 PDF 预览图 |
-| `preview_max_pages` | PDF 预先生成多少页 | 60 | 超出的页在打开时生成 |
+| `preview_max_pages` | PDF 预先生成页数 | 60 | 超出的页在打开时生成 |
 | `pdf_dpi` | PDF 转图片的分辨率 | 300 | 用于 PDF 转 JPG |
 
 ## 权限
@@ -228,7 +228,7 @@ kit = Kit(Site(), [DrivePlugin(Mine())])
 
 ## 升级记录
 
-### 0.2.2
+### 0.2.3
 
 各版本的更新内容、升级方法和能否回退，见 [CHANGELOG.md](CHANGELOG.md)。
 
