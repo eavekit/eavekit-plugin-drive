@@ -1,14 +1,17 @@
 """每个插件都要过的，一般不用改。"""
 
+import ast
 import json
 import re
+import subprocess
+import sys
 import tomllib
 from importlib.metadata import entry_points
 from pathlib import Path
 
 from eavekit import Kit, check
 
-from eavekit_drive import DrivePlugin
+from eavekit_drive import DrivePlugin, ports
 
 ROOT = Path(__file__).parent.parent
 
@@ -58,3 +61,18 @@ def test_both_sides_know_the_same_extensions():
     js = (ROOT / "web/media.js").read_text("utf-8") + (ROOT / "web/text.js").read_text("utf-8")
     told = {name: set(re.findall(r"'(\w+)'", body)) for name, body in re.findall(r"export const (\w+) = new Set\(\[(.*?)\]\)", js, re.S)}
     assert told["VIDEO_EXTS"] == set(media.VIDEO_EXTS) and told["AUDIO_EXTS"] == set(media.AUDIO_EXTS) and told["TEXT_EXTS"] == set(edit.EDITABLE)
+
+
+def test_can_be_packed():
+    """打插件包时只读源码、不运行代码：名字和版本要直接写出来，不能引用别处的变量。"""
+    body = next(n for n in ast.parse((ROOT / "eavekit_drive/__init__.py").read_text("utf-8")).body if isinstance(n, ast.ClassDef) and n.name == "DrivePlugin")
+    told = {n.targets[0].id: n.value for n in body.body if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)}
+    plain = ("name", "title", "tags", "protocol", "version", "project", "needs", "uses", "provides")
+    assert {k: ast.literal_eval(told[k]) for k in plain} == {k: getattr(DrivePlugin, k) for k in plain}
+    assert DrivePlugin.name == ports.NAME
+
+
+def test_pymupdf_waits_until_needed():
+    """PyMuPDF 占内存，装好插件、列出接口都不该加载它。另开一个进程看，别的测试可能已经用过它。"""
+    code = "import sys, eavekit_drive, eavekit_drive.api, eavekit_drive.derive, eavekit_drive.pdf; sys.exit('pymupdf' in sys.modules)"
+    assert subprocess.run([sys.executable, "-c", code], cwd=ROOT).returncode == 0

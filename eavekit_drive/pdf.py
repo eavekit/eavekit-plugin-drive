@@ -1,12 +1,14 @@
-"""PDF 转 JPG（PyMuPDF）。逐页渲染、逐页写入，内存里同一时间只有一页位图。"""
+"""PDF 转 JPG（PyMuPDF）。逐页渲染、逐页写入，内存里同一时间只有一页位图。
+
+PyMuPDF 加载后占约 30 MB，用到时才导入。"""
 
 from collections.abc import Iterable
 from pathlib import Path
 
-import pymupdf
-
 
 def _render_pages(pdf_path: Path, dpi: int) -> Iterable[tuple[int, bytes]]:
+    import pymupdf
+
     with pymupdf.open(pdf_path) as doc:
         for i, page in enumerate(doc, start=1):
             from .derive import safe_dpi
@@ -16,6 +18,8 @@ def _render_pages(pdf_path: Path, dpi: int) -> Iterable[tuple[int, bytes]]:
 
 
 def page_count(pdf_path: Path) -> int:
+    import pymupdf
+
     with pymupdf.open(pdf_path) as doc:
         return doc.page_count
 
