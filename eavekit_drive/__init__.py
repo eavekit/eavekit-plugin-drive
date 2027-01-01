@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from eavekit import Kind, Kit, Migration, Permission, Plugin, Setting, Task
 from fastapi import APIRouter
 
-from . import finding, indexes, ports, pyindex, trashcare  # noqa: F401  pyindex 登记了文件名拼音的钩子
+from . import finding, indexes, pyindex, trashcare  # noqa: F401  pyindex 登记了文件名拼音的钩子
 from .models import Base
 from .photos import Photos
 from .ports import DriveHost, rt
@@ -20,7 +20,7 @@ EXTENSIONS = "pdf,doc,docx,xls,xlsx,ppt,pptx,txt,md,csv,jpg,jpeg,png,gif,bmp,web
 
 
 class DrivePlugin(Plugin):
-    name = ports.NAME
+    name = "drive"  # 和 ports.NAME 一样；打插件包时只读源码，要直接写出来
     title = "网盘"
     tags = ("文件",)
     protocol = "0.1"

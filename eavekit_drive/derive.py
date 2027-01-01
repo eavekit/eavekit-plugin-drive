@@ -26,9 +26,8 @@ import time
 import zipfile
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import pymupdf
 from eavekit.words import terms as textindex
 from PIL import ExifTags, Image, ImageOps
 
@@ -36,6 +35,9 @@ from . import storage
 from .imgutil import check_pixels, lqip
 from .imgutil import flatten as _flatten
 from .work import call, conf
+
+if TYPE_CHECKING:  # PyMuPDF 加载后占约 30 MB，用到时才导入
+    import pymupdf
 
 log = logging.getLogger(__name__)
 
@@ -227,6 +229,8 @@ def render_page(src: Path, sha: str, page: int, dpi: int) -> Path:
     out = page_path(sha, page, dpi)
     if out.is_file():
         return out
+    import pymupdf
+
     with pymupdf.open(src) as doc:
         if not 1 <= page <= doc.page_count:
             raise ValueError(f"页码超出范围，共 {doc.page_count} 页")
@@ -282,6 +286,8 @@ def _pdf(src: Path, sha: str) -> dict[str, Any]:
     s = conf()
     texts: list[str] = []
     ph = None
+    import pymupdf
+
     with pymupdf.open(src) as doc:
         pages = doc.page_count
         total = 0
