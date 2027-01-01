@@ -13,7 +13,7 @@ from ..ports import can, require_admin, rt, username
 from ..processing import save_text
 from ..schemas import FileBrief, FileDetail, FileOut, FileUpdate, MoveIn
 from . import instant
-from ._common import Guards, alive, check_ext, clean_tags, file_out, parse_ids, path_str, pick, store
+from ._common import Guards, alive, check_ext, clean_tags, file_out, parse_ids, path_str, pick, store, takes
 from .versions import put_version
 
 # ---------------- 单个文件 ----------------
@@ -97,7 +97,7 @@ def add(router: APIRouter, g: Guards) -> None:
         row = db.get(FileText, item.id)
         return {"source": row.source if row else "", "content": row.content if row else ""}
 
-    @router.post("", response_model=FileDetail, status_code=201)
+    @takes(router, "", Uploader, response_model=FileDetail, status_code=201)
     def upload(
         user: Uploader,
         db: DB,

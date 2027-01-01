@@ -2,10 +2,11 @@
 
 import os
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import HTTPException, Request, UploadFile
+from fastapi import APIRouter, HTTPException, Request, UploadFile
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -14,6 +15,7 @@ from .. import service as drive
 from ..models import FileItem
 from ..ports import extensions, rt, setting
 from ..schemas import FileOut
+from .gate import gate
 
 
 class Guards:
@@ -27,6 +29,19 @@ class Guards:
         self.Uploader = Annotated[Any, host.user("files:view", "files:upload")]
         self.Editor = Annotated[Any, host.user("files:view", "files:edit")]
         self.Deleter = Annotated[Any, host.user("files:view", "files:delete")]
+
+
+def upload_most() -> int:
+    return setting("max_upload_mb") * 1024 * 1024
+
+
+def takes(router: APIRouter, path: str, who: Any, most: Callable[[], int] = upload_most, **more: Any) -> Callable[[Any], Any]:
+    """代替 @router.post，给收文件的接口用：先认人、再收内容，见 gate.py。"""
+    def add(call: Any) -> Any:
+        router.add_api_route(path, call, methods=["POST"], route_class_override=gate(who, most), **more)
+        return call
+
+    return add
 
 
 def parse_ids(ids: str) -> list[int]:
@@ -110,7 +125,7 @@ def check_ext(filename: str) -> str:
 
 def store(db, upload: UploadFile, ext: str) -> tuple[str, int, str]:
     """保存上传的内容；和已有文件内容相同时共用那一份，删掉刚写的。"""
-    rel, size, sha = storage.save_stream(upload.file, ext, setting("max_upload_mb") * 1024 * 1024)
+    rel, size, sha = storage.save_stream(upload.file, ext, upload_most())
     same = drive.find_same_content(db, sha, size)
     if same and same != rel:
         storage.remove(rel)
