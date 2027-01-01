@@ -117,11 +117,11 @@ class DriveHost:
 
     def take_upload(self, upload_id: str, user: Any) -> UploadFile:
         """站点有分块上传时，按编号取走传好的文件。"""
-        raise HTTPException(400, "这个站点没有分块上传，请直接传 file")
+        raise HTTPException(400, "此站点不支持分块上传，请直接上传文件")
 
     def need_upload(self) -> Exception:
         """秒传没对上时抛的错误，前端据此接着正常上传。站点有自己的响应格式时换掉。"""
-        return HTTPException(404, {"message": "网盘里还没有这份内容，需要上传文件", "need_upload": True})
+        return HTTPException(404, {"message": "网盘中不存在此内容，请上传文件", "need_upload": True})
 
     def isolate(self, target: str, *args: Any, timeout: float = 600) -> Any:
         """跑 "模块:函数"，用来做缩略图、渲染 PDF 这些吃内存的活。放进子进程更稳：坏文件撑爆内存或者卡死，不会连累服务。
@@ -151,7 +151,7 @@ class DriveHost:
         p = self.local_path(item.storage_path)
         if p is None:
             name = getattr(item, "name", None) or getattr(item, "original_name", "") or "文件"
-            raise HTTPException(410, f"文件「{name}」在磁盘上不存在")
+            raise HTTPException(410, f"文件“{name}”在磁盘上不存在")
         return p
 
     def wait_local(self, db: Session, item: FileItem) -> Path:
@@ -251,7 +251,7 @@ def reindex(db: Session, item: FileItem) -> None:
 def require_admin(db: Session, request: Request, user: Any, what: str) -> None:
     """先看是不是管理员，再要求重新验证身份。"""
     if not rt.site.is_admin(user):
-        raise HTTPException(403, "要管理员才能做")
+        raise HTTPException(403, "只有管理员可以执行此操作")
     rt.host.step_up(db, request, user, what)
 
 

@@ -256,19 +256,19 @@ def preview_page(src: Path, sha: str, page: int, dpi: int) -> Path:
     if out.is_file():
         return out
     if _bad_pdfs.get(sha, 0) > time.monotonic():
-        raise RuntimeError("这份 PDF 太复杂，预览不了，请下载后查看")
+        raise RuntimeError("此 PDF 过于复杂，无法预览，请下载后查看")
     if not _page_slot.acquire(timeout=PAGE_WAIT):
-        raise RenderBusy("正在生成别的页面，请稍后再试")
+        raise RenderBusy("正在生成其他页面，请稍后重试")
     try:
         if _bad_pdfs.get(sha, 0) > time.monotonic():  # 排队时前一页已经失败
-            raise RuntimeError("这份 PDF 太复杂，预览不了，请下载后查看")
+            raise RuntimeError("此 PDF 过于复杂，无法预览，请下载后查看")
         return Path(call("render_pages", str(src), sha, [page], dpi, timeout=PAGE_TIMEOUT)[0])
     except (TimeoutError, MemoryError):
         now = time.monotonic()
         for k in [k for k, t in _bad_pdfs.items() if t <= now]:
             del _bad_pdfs[k]
         _bad_pdfs[sha] = now + PAGE_RETRY
-        raise RuntimeError("这份 PDF 太复杂，预览不了，请下载后查看") from None
+        raise RuntimeError("此 PDF 过于复杂，无法预览，请下载后查看") from None
     finally:
         _page_slot.release()
 

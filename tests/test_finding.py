@@ -141,7 +141,7 @@ def test_a_folder_with_something_unseen_stays(lab):
     inner = folder(boss, "合同", top, restricted=True)
     up(boss, "合同.txt", folder_id=inner)
     r = ann.delete(f"/files/folders/{top}")
-    assert r.status_code == 403 and "看不到" in r.json()["detail"] and "合同" not in r.json()["detail"]
+    assert r.status_code == 403 and "无权查看" in r.json()["detail"] and "合同" not in r.json()["detail"]
     assert lab.client(f"{PLAIN} files:delete_any", 3).delete(f"/files/folders/{top}").status_code == 403
     assert boss.delete(f"/files/folders/{top}").status_code == 204
     assert lab.client("files:view files:purge", 3).delete("/files/purge", params={"folder_ids": top}).status_code == 403
@@ -248,7 +248,7 @@ def test_the_place_and_paths_are_kept_back(lab):
         f.meta = {**f.meta, "gps": [31.2, 120.1]}
         db.commit()
     got = lab.client("files:view", 3).get(f"/files/{a}")
-    assert "gps" not in got.json()["meta"] and str(lab.site.folder) not in got.text and "处理不了" in got.text
+    assert "gps" not in got.json()["meta"] and str(lab.site.folder) not in got.text and "无法处理此文件" in got.text
     assert lab.client(PLAIN, 2).get(f"/files/{a}").json()["meta"]["gps"]
     assert lab.client("files:upload", 3).post("/files", files={"file": ("a.txt", b"x")}).status_code == 403
 

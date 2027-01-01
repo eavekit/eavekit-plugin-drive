@@ -80,7 +80,7 @@ def add(router: APIRouter, g: Guards) -> None:
             return FileResponse(rt.site.wait_local(db, item), media_type=own[0], headers={**CACHE, **own[1]})
         p = derive.thumb_path(item.sha256) if item.sha256 else None
         if p is None or not p.is_file():
-            raise HTTPException(404, "缩略图还没生成")
+            raise HTTPException(404, "缩略图尚未生成，请稍后重试")
         return _picture(p, request)
 
     @router.get("/{file_id}/pages/{page}")
@@ -133,7 +133,7 @@ def add(router: APIRouter, g: Guards) -> None:
         src = rt.site.wait_local(db, item)
         n = derive.motion_len(src)
         if not n:
-            raise HTTPException(404, "这张照片没有实况视频")
+            raise HTTPException(404, "此照片没有实况视频")
         p = derive.extract_motion(src, item.sha256 or derive.sha256_of(src), n)
         return FileResponse(p, media_type="video/mp4", headers=CACHE)
 
@@ -149,7 +149,7 @@ def add(router: APIRouter, g: Guards) -> None:
         """网页和 SVG 的在线查看：CSP 沙箱，不跑脚本、不同源、不连外网，读不到后台的登录令牌。和原图一样要 raw 签名。"""
         item = _preview_item(db, file_id, k, "raw")
         if item.ext not in (*media.HTML_EXTS, "svg"):
-            raise HTTPException(400, "只有网页和 SVG 能这样看")
+            raise HTTPException(400, "仅支持以此方式查看网页和 SVG")
         src = rt.site.wait_local(db, item)
         mime = "image/svg+xml" if item.ext == "svg" else "text/html; charset=" + _charset(src)
         return FileResponse(src, media_type=mime, content_disposition_type="inline", filename=download_name(item),

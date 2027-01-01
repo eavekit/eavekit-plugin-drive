@@ -39,7 +39,7 @@ MAX_COPY = 2000
 
 def _decode(data: bytes) -> tuple[str, str]:
     if b"\x00" in data[:8192]:
-        raise HTTPException(400, "这个文件不是文本，不能在线编辑")
+        raise HTTPException(400, "此文件不是文本，不能在线编辑")
     if data.startswith(b"\xef\xbb\xbf"):
         return data[3:].decode("utf-8", errors="replace"), "utf-8-sig"
     try:
@@ -54,7 +54,7 @@ def _decode(data: bytes) -> tuple[str, str]:
 
 def _editable(item: FileItem) -> None:
     if item.ext not in EDITABLE:
-        raise HTTPException(400, (f".{item.ext} 文件" if item.ext else "没有扩展名的文件") + "不能在线编辑，可以下载修改后「上传新版本」")
+        raise HTTPException(400, (f".{item.ext} 文件" if item.ext else "没有扩展名的文件") + "不能在线编辑，可以下载修改后“上传新版本”")
     if item.size > MAX_EDIT:
         raise HTTPException(400, f"文件超过 {MAX_EDIT // 1024 // 1024} MB，不能在线编辑，请下载修改后上传新版本")
 
@@ -80,9 +80,9 @@ class ContentIn(BaseModel):
 def _check_base(item: FileItem, body: ContentIn) -> None:
     cur, who = item.version or 1, item.updated_by or item.created_by
     if body.base_version is not None and body.base_version != cur:
-        raise HTTPException(409, f"{who} 刚保存过第 {cur} 版，你打开的是第 {body.base_version} 版")
+        raise HTTPException(409, f"{who} 已保存第 {cur} 版，你打开的是第 {body.base_version} 版，请重新打开后编辑")
     if body.base_sha256 and body.base_sha256 != item.sha256:
-        raise HTTPException(409, f"{who} 刚又改过这个文件，你打开的不是最新内容")
+        raise HTTPException(409, f"{who} 已修改此文件，你打开的不是最新内容，请重新打开后编辑")
 
 
 # ---------------- 新建 ----------------
@@ -129,7 +129,7 @@ def add(router: APIRouter, g: Guards) -> None:
         item = alive(db, [file_id], tree)[0]
         ports.guard_files([item])
         if item.ext not in EDITABLE:
-            raise HTTPException(400, "这个文件不能在线编辑")
+            raise HTTPException(400, "此文件不能在线编辑")
         _check_base(item, body)
         data = body.content.encode("utf-8")
         if len(data) > MAX_EDIT:
@@ -186,7 +186,7 @@ def add(router: APIRouter, g: Guards) -> None:
                 raise HTTPException(400, f"只能新建文本类文件：{'、'.join(sorted(EDITABLE))}")
             name, ext = name + ".md", "md"
         if ext not in extensions():
-            raise HTTPException(400, f"系统设置里没有允许 .{ext} 文件")
+            raise HTTPException(400, f"设置中未允许 .{ext} 文件，请先在“允许上传的扩展名”中添加")
         rel, size, sha = _store_bytes(db, body.content.encode("utf-8"), ext)
         item = FileItem(name=drive.unique_file_name(db, body.folder_id, name), file_type="", status="0", size=size,
                         ext=ext, storage_path=rel, created_by=username(user), folder_id=body.folder_id, sha256=sha,
@@ -209,9 +209,9 @@ def add(router: APIRouter, g: Guards) -> None:
         folders = [drive.get_folder(tree, fid) for fid in body.folder_ids]
         for f in folders:
             if f.restricted and not can(user, "files:restricted"):
-                raise HTTPException(403, f"「{f.name}」是受限文件夹，没有权限复制")
+                raise HTTPException(403, f"“{f.name}”是受限文件夹，没有权限复制")
             if body.target_id is not None and (body.target_id == f.id or body.target_id in tree.descendants(f.id)):
-                raise HTTPException(400, f"不能把「{f.name}」复制到它自己里面")
+                raise HTTPException(400, f"不能将“{f.name}”复制到自身")
         # 复制出来的副本落在目标文件夹：私有项目成员不能借「复制」把项目材料带出受限范围
         drive.guard_leave_restricted(tree, user, [i.folder_id for i in files] + [f.id for f in folders],
                                      body.target_id, "复制")

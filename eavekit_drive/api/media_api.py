@@ -30,9 +30,9 @@ def add(router: APIRouter, g: Guards) -> None:
         tree = drive.load_tree(db, user)
         item = alive(db, [file_id], tree)[0]
         if item.ext not in media.VIDEO_EXTS:
-            raise HTTPException(400, "只有视频能设封面")
+            raise HTTPException(400, "只有视频可以设置封面")
         if not item.sha256:
-            raise HTTPException(409, "文件还在处理，稍后再试")
+            raise HTTPException(409, "文件正在处理，请稍后重试")
         if media.has_poster(item) and not can(user, "files:edit"):
             return file_out(item, tree)
         try:
