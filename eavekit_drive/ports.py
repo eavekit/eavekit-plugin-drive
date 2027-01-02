@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import os
+import shutil
 import time
 from collections.abc import Callable, Iterable
 from pathlib import Path
@@ -116,6 +117,17 @@ class DriveHost:
     def derived_dir(self) -> Path:
         """缩略图和页面图的目录，删了会重做，不用备份。"""
         return rt.host.data_dir(NAME) / "derived"
+
+    def public_dir(self) -> Path:
+        """公开图片的副本，丢了会重做，不用备份。网关可以直接提供这个文件夹，见 README。"""
+        return self.derived_dir().parent / "public"
+
+    def disk_free(self) -> int | None:
+        """放原文件的磁盘还剩多少字节。返回空就不核对剩余空间，原文件不在本机的站点用。"""
+        here = self.files_dir()
+        while not here.exists() and here != here.parent:
+            here = here.parent
+        return shutil.disk_usage(here).free
 
     def take_upload(self, upload_id: str, user: Any) -> UploadFile:
         """站点有分块上传时，按编号取走传好的文件。"""

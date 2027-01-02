@@ -1,0 +1,120 @@
+/* 都写在自己的范围里，放进 @layer，站点自己的样式总是优先。站点没给的变量用后面的默认值 */
+@layer plugin {
+[data-plugin="drive"] { --edge: var(--line, color-mix(in srgb, currentColor 22%, transparent)); --quiet: var(--soft, color-mix(in srgb, currentColor 72%, transparent)); max-width: 860px }
+[data-plugin="drive"] :is(h2, h3) { margin: 0 0 12px; line-height: 1.3 }
+[data-plugin="drive"] h3 { margin-top: 28px; font-size: 1.05em }
+[data-plugin="drive"] h2.brief { font-size: 1.05em }
+[data-plugin="drive"] p { margin: 0 0 12px }
+[data-plugin="drive"] small { display: block; font-size: .875em; color: var(--quiet); overflow-wrap: anywhere }
+[data-plugin="drive"] :is(button, input, select, textarea) { font: inherit; box-sizing: border-box; min-height: 44px; padding: 0 14px; color: inherit; background: var(--tile, transparent); border: 1px solid var(--edge); border-radius: var(--round, 6px) }
+[data-plugin="drive"] button { cursor: pointer; white-space: nowrap }
+[data-plugin="drive"] button:hover:enabled { border-color: currentColor }
+[data-plugin="drive"] :is(button.main, button[aria-pressed="true"]) { background: var(--sun, #b93520); color: var(--on-sun, #fff); border-color: transparent; font-weight: 600 }
+[data-plugin="drive"] button:disabled { opacity: .5; cursor: not-allowed }
+[data-plugin="drive"] :is(input, select, textarea) { width: 100%; min-width: 0 }
+[data-plugin="drive"] textarea { padding: 10px 14px; line-height: 1.6; resize: vertical }
+[data-plugin="drive"] input:is([type="checkbox"]) { width: 22px; min-height: 22px; margin: 0 8px 0 0; vertical-align: middle }
+[data-plugin="drive"] label { display: block; margin: 0 0 12px }
+[data-plugin="drive"] label > span { display: block; margin-bottom: 4px; font-size: .875em; color: var(--quiet) }
+[data-plugin="drive"] .hint { margin: -8px 0 12px }
+[data-plugin="drive"] nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px }
+[data-plugin="drive"] ul { list-style: none; margin: 0; padding: 0 }
+[data-plugin="drive"] li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--edge) }
+[data-plugin="drive"] .what { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere }
+[data-plugin="drive"] .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+[data-plugin="drive"] .acts:empty { display: none }
+[data-plugin="drive"] .ask { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px }
+[data-plugin="drive"] :is(.wrong, .bad) { color: var(--bad, light-dark(#a3201a, #ff9b8f)) }
+[data-plugin="drive"] .good { color: var(--good, light-dark(#1d6b3a, #8fd6a5)) }
+[data-plugin="drive"] .none { color: var(--quiet) }
+[data-plugin="drive"] :is(.wrong, .said):empty { margin: 0 }
+[data-plugin="drive"] summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; list-style: none }
+[data-plugin="drive"] summary::-webkit-details-marker { display: none }
+[data-plugin="drive"] summary::before { content: "▸"; flex: none; width: 1em; margin-right: 4px; font-size: 1.25em; line-height: 1 }
+[data-plugin="drive"] details[open] > summary::before { content: "▾" }
+/* 以上各插件相同，要改一起改 */
+[data-plugin="drive"] { --card: color-mix(in srgb, currentColor 5%, transparent); max-width: 1160px; container-type: inline-size }
+[data-plugin="drive"] .tools { margin-bottom: 12px }
+[data-plugin="drive"] .tools input { flex: 1 1 200px; width: auto }
+[data-plugin="drive"] .tools select { flex: 0 1 auto; width: auto }
+[data-plugin="drive"] .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 12px }
+[data-plugin="drive"] .crumbs { align-items: center; gap: 2px; margin: 0; min-width: 0 }
+[data-plugin="drive"] .crumbs button { padding: 0 6px; border-color: transparent; background: none; white-space: normal; text-align: left; overflow-wrap: anywhere; color: var(--link, inherit) }
+[data-plugin="drive"] .crumbs button[aria-current] { color: inherit; font-weight: 600 }
+[data-plugin="drive"] .crumbs i { color: var(--quiet); font-style: normal }
+[data-plugin="drive"] :is(.pick, a.button) { display: inline-flex; align-items: center; box-sizing: border-box; min-height: 44px; margin: 0; padding: 0 14px; color: inherit; text-decoration: none; white-space: nowrap; background: var(--tile, transparent); border: 1px solid var(--edge); border-radius: var(--round, 6px); cursor: pointer }
+[data-plugin="drive"] .pick.main { background: var(--sun, #b93520); color: var(--on-sun, #fff); border-color: transparent; font-weight: 600 }
+[data-plugin="drive"] .pick.off { opacity: .5; cursor: not-allowed }
+[data-plugin="drive"] .pick input { position: absolute; width: 1px; min-height: 1px; height: 1px; opacity: 0; padding: 0; border: 0 }
+[data-plugin="drive"] .pick:focus-within { outline: 2px solid currentColor; outline-offset: 2px }
+[data-plugin="drive"] .note { margin: 0 0 16px; padding: 16px; max-width: 640px; border: 1px solid var(--edge); border-radius: var(--round, 6px); background: var(--tile, transparent) }
+[data-plugin="drive"] .note p { margin: 8px 0 12px }
+[data-plugin="drive"] .points { margin: 0 0 16px; padding-left: 1.2em; list-style: disc }
+[data-plugin="drive"] .points li { display: list-item; padding: 2px 0; border: 0 }
+[data-plugin="drive"] .check { display: flex; align-items: center }
+[data-plugin="drive"] .places { display: grid; gap: 2px; max-height: 300px; overflow: auto; margin: 12px 0 }
+[data-plugin="drive"] .places button { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; padding-left: calc(12px + var(--deep) * 20px); text-align: left; white-space: normal; overflow-wrap: anywhere; border-color: transparent }
+[data-plugin="drive"] .places button small { flex: none; color: inherit; opacity: .8 }
+[data-plugin="drive"] .tag { display: inline-block; width: fit-content; padding: 0 8px; font-size: .8em; font-weight: 600; line-height: 1.7; border: 1px solid currentColor; border-radius: 99px; color: var(--good, light-dark(#1d6b3a, #8fd6a5)) }
+[data-plugin="drive"] .tag.lock { color: var(--quiet) }
+[data-plugin="drive"] .bar { position: sticky; top: 0; z-index: 2; margin-bottom: 12px; padding: 8px 12px; background: var(--tile, Canvas); border: 1px solid var(--edge); border-radius: var(--round, 6px) }
+[data-plugin="drive"] .bar > span:first-child { margin-right: auto }
+[data-plugin="drive"] .wrong { white-space: pre-line }
+[data-plugin="drive"] .board { position: relative; display: grid; gap: 20px; align-items: start }
+[data-plugin="drive"] .left { min-width: 0; min-height: 160px }
+[data-plugin="drive"] .over { outline: 2px dashed var(--link, currentColor); outline-offset: 6px }
+[data-plugin="drive"] .drop { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; font-weight: 600; background: color-mix(in srgb, var(--ground, Canvas) 85%, transparent); pointer-events: none }
+[data-plugin="drive"] .item { position: relative; flex-wrap: nowrap; gap: 0 4px; padding: 0 }
+[data-plugin="drive"] .item > input { flex: none; margin: 0 4px 0 8px }
+[data-plugin="drive"] .item .name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 6px 8px; text-align: left; white-space: normal; background: none; border: 0 }
+[data-plugin="drive"] .item:hover, [data-plugin="drive"] .item.on { background: var(--card) }
+[data-plugin="drive"] .face { flex: none; display: grid; place-items: center; width: 48px; height: 40px; overflow: hidden; background: var(--card); border-radius: 4px }
+[data-plugin="drive"] .face img { width: 100%; height: 100%; object-fit: cover }
+[data-plugin="drive"] .face b { font-size: .75em; letter-spacing: .04em; color: var(--quiet) }
+[data-plugin="drive"] .face svg { width: 26px; fill: none; stroke: currentColor; stroke-width: 2 }
+[data-plugin="drive"] .told { min-width: 0; flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px }
+[data-plugin="drive"] .told > b { flex: 1 1 200px; font-weight: 500; overflow-wrap: anywhere }
+[data-plugin="drive"] .told .tag { order: 3 }
+[data-plugin="drive"] .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 12px }
+[data-plugin="drive"] .grid .item { align-items: stretch; border: 1px solid var(--edge); border-radius: var(--round, 6px); background: var(--tile, transparent); overflow: hidden }
+[data-plugin="drive"] .grid .item.on { border-color: currentColor; box-shadow: 0 0 0 1px currentColor }
+[data-plugin="drive"] .grid .item > input { position: absolute; z-index: 1; top: 8px; left: 8px; margin: 0 }
+[data-plugin="drive"] .grid .name { flex-direction: column; align-items: stretch; gap: 0; padding: 0 }
+[data-plugin="drive"] .grid .face { width: 100%; height: 112px; border-radius: 0 }
+[data-plugin="drive"] .grid .face b { font-size: 1em }
+[data-plugin="drive"] .grid .face svg { width: 44px; stroke-width: 1.5 }
+[data-plugin="drive"] .grid .told { display: block; padding: 8px 10px 10px }
+[data-plugin="drive"] .grid .told > b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.4 }
+[data-plugin="drive"] .grid .told .tag { position: absolute; top: 8px; right: 8px; background: var(--tile, Canvas) }
+[data-plugin="drive"] .empty { padding: 48px 16px; text-align: center; border: 1px dashed var(--edge); border-radius: var(--round, 6px); color: var(--quiet) }
+[data-plugin="drive"] .pages { justify-content: center; margin-top: 16px }
+[data-plugin="drive"] footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--edge) }
+[data-plugin="drive"] meter { width: 180px; height: 12px }
+[data-plugin="drive"] .detail { min-width: 0; padding: 16px; background: var(--tile, transparent); border: 1px solid var(--edge); border-radius: var(--round, 6px) }
+[data-plugin="drive"] .detail h3 { margin: 0 0 8px; font-size: 1em; overflow-wrap: anywhere }
+[data-plugin="drive"] .detail .top { display: flex; align-items: start; justify-content: space-between; gap: 12px; margin-bottom: 12px }
+[data-plugin="drive"] .preview:not(:empty) { margin-bottom: 16px }
+[data-plugin="drive"] .preview :is(img, video) { display: block; max-width: 100%; max-height: 320px; margin: 0 auto; background: var(--card) center / cover }
+[data-plugin="drive"] .preview audio { width: 100% }
+[data-plugin="drive"] .link { margin-bottom: 16px; padding: 12px; background: var(--card); border-radius: var(--round, 6px) }
+[data-plugin="drive"] .link .acts { margin: 8px 0 }
+[data-plugin="drive"] .link .width { margin: 8px 0 }
+[data-plugin="drive"] code { display: block; font-family: var(--mono, ui-monospace, monospace); font-size: .85em; overflow-wrap: anywhere; user-select: all }
+[data-plugin="drive"] dl { display: grid; gap: 6px; margin: 0 0 16px }
+[data-plugin="drive"] dl > div { display: grid; grid-template-columns: 5.5em 1fr; gap: 8px }
+[data-plugin="drive"] dt { color: var(--quiet); font-size: .875em }
+[data-plugin="drive"] dd { margin: 0; overflow-wrap: anywhere }
+[data-plugin="drive"] .detail section:last-child { margin-top: 20px }
+@container (min-width: 820px) {
+  [data-plugin="drive"] .split { grid-template-columns: minmax(0, 1fr) 340px }
+  [data-plugin="drive"] .split .detail { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; box-sizing: border-box }
+}
+@container (max-width: 819px) {
+  [data-plugin="drive"] .split .left { display: none }
+}
+@container (max-width: 520px) {
+  [data-plugin="drive"] .tools input { flex-basis: 100% }
+  [data-plugin="drive"] .tools select { flex: 1 1 0; min-width: 0 }
+  [data-plugin="drive"] .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }
+}
+}

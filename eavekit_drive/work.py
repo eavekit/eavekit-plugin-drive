@@ -16,6 +16,7 @@ class Conf:
     thumb_side: int
     preview_dpi: int
     preview_max_pages: int
+    max_pixels: int = 50_000_000  # 要整张解码的图最多多少像素
 
 
 _given: ContextVar[Conf | None] = ContextVar("drive_conf", default=None)
@@ -26,7 +27,8 @@ def conf() -> Conf:
         return c
     from .ports import rt, setting
 
-    return Conf(rt.site.files_dir(), rt.site.derived_dir(), setting("thumb_side"), setting("preview_dpi"), setting("preview_max_pages"))
+    return Conf(rt.site.files_dir(), rt.site.derived_dir(), setting("thumb_side"), setting("preview_dpi"), setting("preview_max_pages"),
+                setting("max_image_mp") * 1_000_000)
 
 
 def resolve(target: str) -> Any:

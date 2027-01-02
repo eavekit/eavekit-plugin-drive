@@ -11,6 +11,7 @@ from eavekit import i18n
 from fastapi import HTTPException, Request, Response
 from fastapi.routing import APIRoute
 
+from .. import space
 from ..text import T
 
 MB = 1024 * 1024
@@ -35,6 +36,7 @@ def gate(who: Any, most: Callable[[], int]) -> type[APIRoute]:
                 told = request.headers.get("content-length", "")
                 if told.isdecimal() and int(told) > limit + SPARE:
                     raise too_large(limit)
+                space.check_disk(int(told) if told.isdecimal() else 0, spooled=True)
                 return await handle(Request(request.scope, counted(request.receive, limit)))
 
             return guarded

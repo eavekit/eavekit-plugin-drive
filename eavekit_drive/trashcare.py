@@ -19,7 +19,7 @@ from sqlalchemy import delete as sa_delete
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from . import derive, storage
+from . import derive, opened, storage
 from . import service as drive
 from .models import FileItem, FileText, FileVersion, Folder, PurgeHold
 from .ports import can, emit, rt, setting
@@ -121,6 +121,11 @@ def _drop_derived(db: Session, sha: str | None) -> None:
         return
     if not any(db.scalar(select(m.id).where(m.sha256 == sha).limit(1)) for m in (FileItem, FileVersion, PurgeHold)):
         derive.drop(sha)
+
+
+def check_open(db: Session) -> int:
+    """不该再公开的图片副本删掉。平时在移动、删除时就删了，这里管直接改库的、关了公开文件夹设置的。"""
+    return opened.sweep(db)
 
 
 def release_holds(db: Session) -> int:

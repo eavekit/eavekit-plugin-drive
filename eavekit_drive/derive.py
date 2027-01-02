@@ -206,10 +206,26 @@ def _render_view(src: str, sha: str, webp: bool) -> str:
     out = view_path(sha, webp)
     with Image.open(src) as img:
         img.draft("RGB", (VIEW_SIDE, VIEW_SIDE))
+        check_pixels(img, conf().max_pixels)
         im = ImageOps.exif_transpose(img)
         im.thumbnail((VIEW_SIDE, VIEW_SIDE), Image.Resampling.LANCZOS)
         _atomic_write(out, _webp(im, 80) if webp else _jpeg(_flatten(im), 84))
     return str(out)
+
+
+def open_picture(src: str, dest: str, width: int) -> None:
+    """公开地址用的：width 是多宽的 WebP，0 是原尺寸的 PNG。附加信息都不带。"""
+    with Image.open(src, formats=("JPEG", "PNG", "WEBP", "GIF", "BMP")) as img:
+        if width:
+            img.draft("RGB", (width * 2, width * 2))
+        check_pixels(img, conf().max_pixels)
+        icc, im = img.info.get("icc_profile"), ImageOps.exif_transpose(img)
+        if width:
+            im.thumbnail((width, 16000), Image.Resampling.LANCZOS)  # WebP 一边最长 16383
+        if im.mode not in ("RGB", "RGBA"):
+            im = im.convert("RGBA" if im.mode in ("LA", "PA") or "transparency" in im.info else "RGB")
+        im.info = {}
+        im.save(dest, "WEBP" if width else "PNG", quality=80, method=4, icc_profile=icc if icc and img.mode in ("RGB", "RGBA", "P") else None)
 
 
 def view_passthrough(src: Path, ext: str, width: int | None, height: int | None) -> bool:
@@ -370,10 +386,11 @@ def _image(src: Path, sha: str) -> dict[str, Any]:
         if img.getexif().get(0x0112) in (5, 6, 7, 8):  # 竖拍：EXIF 里要求旋转 90°
             w, h = h, w
         img.draft("RGB", (s.thumb_side * 2, s.thumb_side * 2))  # JPEG 直接按缩小比例解码，省内存
-        im = ImageOps.exif_transpose(img)
-        im.thumbnail((s.thumb_side, s.thumb_side))
-        _save_thumb(sha, im)
-        meta["lqip"] = lqip(im)
+        if img.width * img.height <= s.max_pixels:  # 超过的不做缩略图，照样能下载
+            im = ImageOps.exif_transpose(img)
+            im.thumbnail((s.thumb_side, s.thumb_side))
+            _save_thumb(sha, im)
+            meta["lqip"] = lqip(im)
     n = motion_len(src)
     if n:
         meta["motion"] = n

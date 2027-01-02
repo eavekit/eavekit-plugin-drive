@@ -4,14 +4,14 @@ import os
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, BinaryIO
 
 from eavekit import i18n
 from fastapi import APIRouter, HTTPException, Request, UploadFile
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import media, storage
+from .. import media, opened, space, storage
 from .. import service as drive
 from ..models import FileItem
 from ..ports import extensions, rt, setting
@@ -30,6 +30,7 @@ class Guards:
         self.Downloader = Annotated[Any, host.user("files:view", "files:download")]
         self.Uploader = Annotated[Any, host.user("files:view", "files:upload")]
         self.Editor = Annotated[Any, host.user("files:view", "files:edit")]
+        self.Publisher = Annotated[Any, host.user("files:view", "files:publish")]
         self.Deleter = Annotated[Any, host.user("files:view", "files:delete")]
 
 
@@ -103,6 +104,8 @@ def path_str(tree: drive.Tree, folder_id: int | None) -> str:
 
 
 def file_out(item: FileItem, tree: drive.Tree, **extra) -> FileOut:
+    if tree.open is None:  # 一次列几百个，公开的文件夹只算一遍
+        tree.open = opened.folders(tree) if opened.on() else set()
     o = FileOut.model_validate(item)
     o.tags = item.tags or []
     o.public = bool(item.public)
@@ -113,6 +116,10 @@ def file_out(item: FileItem, tree: drive.Tree, **extra) -> FileOut:
     o.motion = bool((item.meta or {}).get("motion")) or None
     o.poster = media.has_poster(item) or None
     o.duration = (item.meta or {}).get("duration")
+    o.opened = item.folder_id in tree.open and item.deleted_at is None
+    if o.opened and item.link_key and opened.shows(item.ext):
+        o.open_path = opened.path(item)
+        o.open_url = opened.url(o.open_path)
     for k, v in extra.items():
         setattr(o, k, v)
     return o
@@ -127,11 +134,22 @@ def check_ext(filename: str) -> str:
 
 def store(db, upload: UploadFile, ext: str) -> tuple[str, int, str]:
     """保存上传的内容；和已有文件内容相同时共用那一份，删掉刚写的。"""
-    rel, size, sha = storage.save_stream(upload.file, ext, upload_most())
+    return keep(db, upload.file, ext, upload_most(), upload.size or 0)
+
+
+def keep(db, src: BinaryIO, ext: str, most: int, size: int) -> tuple[str, int, str]:
+    """存下来。放不下时抛 507，不留半截。"""
+    space.check_disk(size)
+    rel, size, sha = storage.save_stream(src, ext, most)
     same = drive.find_same_content(db, sha, size)
     if same and same != rel:
         storage.remove(rel)
-        rel = same
+        return same, size, sha
+    try:
+        space.check_quota(db, size)
+    except HTTPException:
+        storage.remove(rel)
+        raise
     return rel, size, sha
 
 

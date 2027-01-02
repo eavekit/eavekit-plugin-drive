@@ -25,12 +25,13 @@ export async function instant(host, path, form, file, { onHash, onHashed } = {})
   }
 }
 
+// onProgress(已传字节) 由站点的 uploadPlain 调，站点没做就没有
 async function send(host, path, file, fields, opts) {
   const form = new FormData()
   for (const [k, v] of Object.entries(fields)) if (v != null && v !== '') form.append(k, v)
   form.append('file', file)
   const found = file.size >= INSTANT_FROM ? await instant(host, path, form, file, opts) : null
-  return found || host.api.uploadPlain(path, form)
+  return found || host.api.uploadPlain(path, form, { onProgress: opts?.onProgress })
 }
 
 // 传一个新文件，fields 里可以有 folder_id、tags、remark。有自己的上传进度和分块上传的站点不用它，直接用 instant

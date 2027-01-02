@@ -41,6 +41,9 @@ class FileOut(BaseModel):
     lqip: str | None = None  # 模糊占位小图（data: URI，见 derive.py），图片加载出来前先铺着
     snippet: str | None = None
     path: str | None = None
+    opened: bool = False  # 在公开文件夹里
+    open_path: str | None = None  # 公开地址，不含站点加的前缀；不公开的、这种格式不给公开的为空
+    open_url: str | None = None  # 完整的公开网址，站点没写 Host.api 时为空
 
 
 class FileBrief(BaseModel):
@@ -86,6 +89,28 @@ class FolderOut(BaseModel):
     server_copy: bool | None = None
     system: str | None = None  # 系统维护的只读文件夹，如品牌素材（brand…）
     files: int = 0  # 直接放在这个文件夹里的文件数，不含子文件夹和回收站
+
+    open: bool = False  # 这个文件夹自己设了公开
+    opened: bool = False  # 现在是公开的，自己设了或者上级公开
+
+
+class OpenIn(BaseModel):
+    open: bool
+
+
+class OpenLook(BaseModel):
+    files: int  # 会有公开地址的文件
+    images: int  # 其中的图片
+    kept: int  # 格式不能去掉拍摄位置，不给公开地址的
+    folders: int  # 一起公开的子文件夹
+    closed: bool  # 在受限范围里，不能公开
+
+
+class SpaceOut(BaseModel):
+    used: int
+    quota: int | None  # 空是不限
+    free: int | None  # 空是不知道
+    keep: int
 
 
 class FolderIn(BaseModel):

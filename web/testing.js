@@ -16,6 +16,6 @@ const read = (name) => {
 
 const vue = `export const ref = value => ({ value }), computed = get => ({ get value () { return get() } })
 export const reactive = x => x, shallowReactive = x => x, markRaw = x => x, toRaw = x => x, h = (...a) => a, onMounted = () => {}, onUnmounted = () => {}, watch = () => {}, nextTick = async () => {}`
-const urls = Object.fromEntries(Object.entries({ vue, 'eavekit-web': read('package/index.js') }).map(([k, v]) => [k, `data:text/javascript,${encodeURIComponent(v)}`]))
+const urls = Object.fromEntries(Object.entries({ vue, 'eavekit-web': read('package/index.js'), 'eavekit-web/i18n.js': read('package/i18n.js') }).map(([k, v]) => [k, `data:text/javascript,${encodeURIComponent(v)}`]))
 register(`data:text/javascript,${encodeURIComponent(`const urls = ${JSON.stringify(urls)}
 export const resolve = (name, at, next) => urls[name] ? { url: urls[name], shortCircuit: true } : next(name, at)`)}`)
