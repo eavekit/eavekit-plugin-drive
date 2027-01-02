@@ -7,7 +7,7 @@ from eavekit import i18n
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from sqlalchemy import select
 
-from .. import pdf, ports, storage, trashcare
+from .. import opened, pdf, ports, storage, trashcare
 from .. import service as drive
 from ..models import FileItem, FileText, FileVersion
 from ..ports import can, require_admin, rt, username
@@ -215,6 +215,7 @@ def add(router: APIRouter, g: Guards) -> None:
         # 受限文件夹本身移到哪里都还是受限的；它外面的不受限子文件夹和文件不能借「移动」挪出受限范围
         drive.guard_leave_restricted(tree, user, [i.folder_id for i in moving] +
                                      [f.parent_id for f in folders if not drive.keeps_closed(tree, f)], body.target_id, T("verb.move"))
+        guard, was = opened.Guard(db, user), [(i.folder_id, i) for i in moving]
         for item in moving:
             if item.folder_id != body.target_id:
                 item.folder_id = body.target_id
@@ -229,6 +230,8 @@ def add(router: APIRouter, g: Guards) -> None:
                 f.parent_id = body.target_id
                 f.name = drive.unique_folder_name(db, body.target_id, f.name, exclude=f.id)
                 db.flush()
+                opened.unmark_inside(db, f.id)
+        guard.check(was)
         db.commit()
 
     @router.delete("", status_code=204)
@@ -251,6 +254,7 @@ def add(router: APIRouter, g: Guards) -> None:
         tree = drive.load_tree(db, user)
         tree_all = drive.load_tree(db, user, include_trashed=True)
         names: list[str] = []
+        guard, back = opened.Guard(db, user), []
         for fid in [int(x) for x in folder_ids.split(",") if x.strip()]:
             f = tree_all.folders.get(fid)
             if f is None or f.deleted_at is None:
@@ -271,11 +275,13 @@ def add(router: APIRouter, g: Guards) -> None:
             if not tree.visible(item.folder_id):  # 原文件夹自己也在回收站里
                 item.folder_id = _restore_place(tree, tree_all, item.folder_id)
             item.deleted_at = None
+            back.append((None, item))
             item.name = drive.unique_file_name(db, item.folder_id, item.name, exclude=item.id)
             item.updated_by = username(user)
             names.append(item.name)
             db.flush()
             ports.reindex(db, item)  # 在回收站里时检索可能已经把它去掉了
+        guard.check(back)
         if names:
             rt.host.audit(db, user, "file.restore", T("names.items", names=names[:5], n=len(names)) if len(names) > 5 else T("names", names=names),
                   request=request)

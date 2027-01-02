@@ -149,10 +149,10 @@ def test_tables_and_needs(make):
 
 
 def test_only_signed_previews_are_public(make):
-    """不用登录的接口只有带签名的几个图片和预览地址。"""
+    """不用登录的接口只有带签名的几个图片和预览地址，和公开文件夹里的文件。"""
     c = make()
     assert {(m, p) for m, p, _ in c.kit.public_routes} == {
-        ("GET", f"/files/{{file_id}}/{x}") for x in ("thumb", "pages/{page}", "view", "motion", "raw", "sandbox")}
+        ("GET", f"/files/{{file_id}}/{x}") for x in ("thumb", "pages/{page}", "view", "motion", "raw", "sandbox")} | {("GET", "/drive/open/{name}")}
 
 
 def test_needs_permission(make):

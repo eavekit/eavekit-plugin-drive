@@ -72,8 +72,31 @@ export function useFolders(host) {
     await host.api.del(`${BASE}/folders/${id}`)
     await load()
   }
-  return { folders, byId, tree, load, chain, pathOf, idOfPath, childrenOf, countOf, create, update, remove }
+  // 设为公开之前看一眼会公开多少：{files, images, kept, folders, closed}
+  const lookOpen = (id) => host.api.get(`${BASE}/folders/${id}/open`)
+  // 设为公开或取消，要有 files:publish。设为公开之前先让人确认
+  async function setOpen(id, open) {
+    const f = await host.api.put(`${BASE}/folders/${id}/open`, { open })
+    await load()
+    return f
+  }
+  return { folders, byId, tree, load, chain, pathOf, idOfPath, childrenOf, countOf, create, update, remove, lookOpen, setOpen }
 }
+
+// 接口地址换成浏览器能直接打开的。站点的接口不在 /api 下面时写 host.url
+export const urlOf = (host, path) => (host.url ? host.url(path) : `/api${path}`)
+// 后端给的时间没写时区时是 UTC
+export const timeOf = (text) => Date.parse(/(Z|[+-]\d\d:?\d\d)$/.test(text) ? text : `${text}Z`)
+// 公开地址的宽度，0 是原尺寸
+export const WIDTHS = [0, 1600, 800, 400]
+// 文件的公开网址，不公开的返回空。width 是这么宽的 WebP，只有图片有
+export function linkOf(host, f, width = 0) {
+  if (!f?.open_path) return ''
+  const full = f.open_url || new URL(urlOf(host, f.open_path), globalThis.location?.href).href
+  return width ? full.replace(/(\.[a-z0-9]+)?$/, `-${width}.webp`) : full
+}
+// 选图用，例如写作插图：公开文件夹里的图片，用法和 useFiles 一样。网址用 linkOf 取
+export const useOpenImages = (host, params = () => ({}), opts) => useFiles(host, () => ({ ...params(), opened: true, kind: 'image' }), opts)
 
 // 一页文件。params 是返回筛选条件的函数，条件有 folder、recursive、q、kind、tag、sort，folder 是编号或 'root'
 export function useFiles(host, params = () => ({}), { size = 60, onError = () => {} } = {}) {
@@ -113,6 +136,8 @@ export function fileActions(host) {
     copy: (fileIds, folderIds, targetId) => host.api.post(`${BASE}/copy`, { file_ids: fileIds, folder_ids: folderIds, target_id: targetId }),
     // 删除前看看站点别处有没有在用
     usage: (fileIds) => host.api.get(`${BASE}/usage`, { ids: ids(fileIds) }),
+    // 改标签和备注
+    update: (id, body) => host.api.put(`${BASE}/${id}`, body),
     // 放进回收站
     remove: (fileIds) => host.api.del(BASE, { ids: ids(fileIds) })
   }

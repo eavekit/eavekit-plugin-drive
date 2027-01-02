@@ -3,16 +3,25 @@
 created_by、updated_by 存的是 DriveHost.username 给的名字，不对账号表建外键。表名和列名沿用拆出来之前的，老库不用搬。
 """
 
+import secrets
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 # PostgreSQL 用 BIGINT，SQLite 需要 INTEGER 才能自增
 BigId = BigInteger().with_variant(Integer, "sqlite")
 Json = JSON().with_variant(JSONB, "postgresql")
+
+
+KEY_LENGTH = 26  # 32 个字符里选 26 个，130 位，猜不出来
+
+
+def new_key() -> str:
+    """公开地址里的编号。只有小写字母和数字，哪种数据库、哪种文件系统都分得清。"""
+    return "".join(secrets.choice("abcdefghijklmnopqrstuvwxyz234567") for _ in range(KEY_LENGTH))
 
 
 class Base(DeclarativeBase):
@@ -23,7 +32,8 @@ class FileItem(Base):
     """支撑材料。文件实体在磁盘上，storage_path 是相对 {storage_dir}/files 的路径。"""
 
     __tablename__ = "files"
-    __table_args__ = {"sqlite_autoincrement": True}  # 编号不重用，不然旧签名能打开后来的文件
+    __table_args__ = (Index("ux_files_link_key", "link_key", unique=True),  # 老库的由升级步骤建，见 indexes.py
+                      {"sqlite_autoincrement": True})  # 编号不重用，不然旧签名能打开后来的文件
 
     id: Mapped[int] = mapped_column(BigId, primary_key=True)
     name: Mapped[str] = mapped_column(String(255), index=True)
@@ -65,6 +75,8 @@ class FileItem(Base):
     # 文件名和标签的拼音，检索全拼、首字母、同音错字和打错字母用（见 pyindex.py，改名或改标签时那里的钩子自动重算）
     name_py: Mapped[str | None] = mapped_column(Text)
     name_fp: Mapped[str | None] = mapped_column(Text)
+    # 公开地址里的固定编号，新文件都有，只有在公开文件夹里时才打得开，见 opened.py。复制出来的另有一个
+    link_key: Mapped[str | None] = mapped_column(String(32), default=new_key)
 
 
 class Folder(Base):
@@ -88,6 +100,9 @@ class Folder(Base):
     # task:<任务 id>、draft:<账号 id> 是不属于项目的任务附件，只有相关的人看得到（DriveHost.private_folders）
     # 其余是站点自己维护的文件夹，能不能改由 DriveHost.folder_lock 定
     system: Mapped[str | None] = mapped_column(String(64), index=True)
+    # 什么时候、由谁设为公开，空的是没有。记在这一行上，不另建表：SQLite 会重用文件夹的编号，另记的会落到后来的文件夹上
+    open_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    open_by: Mapped[str | None] = mapped_column(String(64))
 
 
 TASK_FOLDER, DRAFT_FOLDER = "task:", "draft:"  # Folder.system 的前缀

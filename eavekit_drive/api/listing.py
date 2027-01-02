@@ -6,6 +6,7 @@ from eavekit import i18n
 from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import func, select
 
+from .. import opened as openly
 from .. import service as drive
 from ..models import FileItem, Folder
 from ..ports import extensions, rt, setting
@@ -44,6 +45,7 @@ def add(router: APIRouter, g: Guards) -> None:
         kind: str | None = Query(None, description="pdf / image / office / text / archive / video"),  # i18n: 接口文档里用
         tag: str | None = None,
         public: bool | None = None,
+        opened: bool | None = Query(None, description="true 只列公开文件夹里的，给选图用"),  # i18n: 接口文档里用
         uploader: str | None = Query(None, max_length=64, description="上传人账号名"),  # i18n: 接口文档里用
         sort: str = Query("-created", pattern=r"^-?(created|name|size|taken)$"),
         page: Annotated[int, Query(ge=1)] = 1,
@@ -78,6 +80,9 @@ def add(router: APIRouter, g: Guards) -> None:
             query = query.where(FileItem.created_by == uploader)
         if public is not None:
             query = query.where(FileItem.public.is_(True)) if public else query.where(FileItem.public.isnot(True))
+        if opened is not None:
+            now = openly.folders(tree) if openly.on() else set()
+            query = query.where(FileItem.folder_id.in_(now) if opened else FileItem.folder_id.is_(None) | FileItem.folder_id.not_in(now))
         words: list[str] = []
         if q and q.strip():
             query, words = drive.apply_search(db, query, q, user)

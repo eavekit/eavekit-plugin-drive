@@ -122,7 +122,7 @@ def add(router: APIRouter, g: Guards) -> None:
         webp = _wants_webp(request)
         try:
             p = derive.render_view(src, sha, webp)
-        except (OSError, SyntaxError) as e:
+        except (OSError, SyntaxError, ValueError) as e:  # ValueError 是像素太多
             raise HTTPException(400, i18n.local(T("image.bad", why=why(e)))) from None
         return FileResponse(p, media_type="image/webp" if webp else "image/jpeg", headers={**CACHE, "Vary": "Accept"})
 

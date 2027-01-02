@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import os
+import shutil
 import time
 from collections.abc import Callable, Iterable
 from pathlib import Path
@@ -117,6 +118,17 @@ class DriveHost:
         """缩略图和页面图的目录，删了会重做，不用备份。"""
         return rt.host.data_dir(NAME) / "derived"
 
+    def public_dir(self) -> Path:
+        """公开图片的副本，丢了会重做，不用备份。网关可以直接提供这个文件夹，见 README。"""
+        return self.derived_dir() / "open"
+
+    def disk_free(self) -> int | None:
+        """放原文件的磁盘还剩多少字节。返回空就不核对剩余空间，原文件不在本机的站点用。"""
+        here = self.files_dir()
+        while not here.exists() and here != here.parent:
+            here = here.parent
+        return shutil.disk_usage(here).free
+
     def take_upload(self, upload_id: str, user: Any) -> UploadFile:
         """站点有分块上传时，按编号取走传好的文件。"""
         raise HTTPException(400, i18n.local(T("chunk.none")))
@@ -180,6 +192,12 @@ class DriveHost:
         changes.pop("public_name", None)
         return None
 
+    def open_refused(self, db: Session, user: Any, folder: Folder) -> str | None:
+        """能不能把这个文件夹设为公开，不能的返回原因。公开文件夹不经过 publish，也不改文件的 public。
+
+        改写了 publish 的站点有自己的公开流程，默认一律不许，免得绕过去。要用公开文件夹就改写这一个，自己核对或者走审批。"""
+        return i18n.local(T("open.site")) if opens_itself(self) else None
+
     def copied(self, src: FileItem, item: FileItem) -> None:
         """item 是 src 的副本，还没写库：去掉不该跟着走的站点标记。"""
 
@@ -219,6 +237,12 @@ class Runtime:
 
 
 rt = Runtime()
+
+def opens_itself(site: DriveHost) -> bool:
+    """站点自己管公开，又没说公开文件夹怎么办。"""
+    own = type(site)
+    return own.publish is not DriveHost.publish and own.open_refused is DriveHost.open_refused
+
 
 def setting(key: str) -> Any:
     return rt.host.setting(key)

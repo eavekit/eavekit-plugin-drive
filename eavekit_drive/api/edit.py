@@ -20,7 +20,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from .. import ports, storage, trashcare
+from .. import opened, ports, storage, trashcare
 from .. import service as drive
 from ..copying import copy_item
 from ..models import FileItem, FileVersion, Folder
@@ -28,7 +28,7 @@ from ..ports import can, extensions, require_admin, rt, username
 from ..processing import content_changed, save_text
 from ..schemas import FileOut
 from ..text import T
-from ._common import Guards, alive, download_name, file_out
+from ._common import Guards, alive, download_name, file_out, keep
 from .versions import archive_current, lock
 
 # 文本类：可以新建、在线编辑。上传是否允许另看系统设置里的「允许上传的扩展名」
@@ -62,12 +62,7 @@ def _editable(item: FileItem) -> None:
 
 
 def _store_bytes(db, data: bytes, ext: str) -> tuple[str, int, str]:
-    rel, size, sha = storage.save_stream(io.BytesIO(data), ext, max(MAX_EDIT, len(data)) + 1)
-    same = drive.find_same_content(db, sha, size)
-    if same and same != rel:
-        storage.remove(rel)
-        rel = same
-    return rel, size, sha
+    return keep(db, io.BytesIO(data), ext, max(MAX_EDIT, len(data)) + 1, len(data))
 
 
 # ---------------- 读写内容 ----------------
@@ -224,9 +219,10 @@ def add(router: APIRouter, g: Guards) -> None:
                            .order_by(FileItem.id)).all() if all_folders else []
         if len(files) + len(inner) > MAX_COPY:
             raise HTTPException(400, i18n.local(T("copy.many", n=MAX_COPY)))
+        guard, made = opened.Guard(db, user), []
         n = 0
         for src in files:
-            copy_item(db, src, body.target_id, username(user))
+            made.append((src.folder_id, copy_item(db, src, body.target_id, username(user))))
             n += 1
         by_folder: dict[int, list[FileItem]] = {}
         for it in inner:
@@ -246,6 +242,7 @@ def add(router: APIRouter, g: Guards) -> None:
 
         for f in folders:
             copy_folder(f, body.target_id)
+        guard.check(made)
         rt.host.audit(db, user, "file.copy", T("log.copied", n=n), T("log.into", id=body.target_id) if body.target_id else T("log.root"))
         db.commit()
         rt.queue.kick()

@@ -52,3 +52,30 @@ test('真的框架收得下，页面的地址没变', async () => {
   assert.deepEqual([block.key, block.at], ['drive:/here', ['page']])
   assert.deepEqual(createKit({ host: {}, plugins: [drivePlugin()], strict: true }).blocks, [])
 })
+
+test('公开地址按宽度拼，不公开的没有', async () => {
+  const { linkOf, timeOf } = await import('./index.js')
+  const host = {}, f = { open_path: '/drive/open/abc.jpg', open_url: 'https://example.com/api/drive/open/abc.jpg' }
+  assert.deepEqual([linkOf(host, f), linkOf(host, f, 800), linkOf(host, { open_path: null })], [f.open_url, 'https://example.com/api/drive/open/abc-800.webp', ''])
+  globalThis.location = { href: 'https://a.test/admin' }
+  assert.equal(linkOf({ url: (p) => `/x${p}` }, { open_path: '/drive/open/abc' }, 400), 'https://a.test/x/drive/open/abc-400.webp')
+  delete globalThis.location
+  assert.equal(timeOf('2027-01-02T03:04:05'), timeOf('2027-01-02T11:04:05+08:00')) // 没写时区的是 UTC
+})
+
+test('设为公开以后重新取文件夹', async () => {
+  const asked = []
+  const it = useFolders({ api: { get: async (p) => { asked.push(p); return [] }, put: async (p, b) => { asked.push([p, b]) } } })
+  await it.setOpen(3, true)
+  assert.deepEqual(asked, [['/files/folders/3/open', { open: true }], '/files/folders'])
+})
+
+test('现成的页面放在 /drive，中英文都有标题', async () => {
+  const { default: make } = await import('./page.js')
+  const [block] = make({ lang: 'en', api: {} }).blocks
+  assert.deepEqual([block.path, block.perm, block.label(), make({ api: {} }).blocks[0].label()], ['/drive', 'files:view', 'Drive', '网盘'])
+})
+
+test('照旧写 drivePlugin() 的站点不多出页面', async () => {
+  assert.deepEqual(drivePlugin(), { ...drivePlugin(), blocks: [] })
+})

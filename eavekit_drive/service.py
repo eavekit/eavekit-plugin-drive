@@ -59,6 +59,7 @@ class Tree:
 
     folders: dict[int, Folder]
     can_download: bool = True  # 当前用户有没有 files:download（决定发不发原文件签名 raw_key）
+    open: set[int] | None = None  # 公开的文件夹，列文件时才算，见 api/_common.py 的 file_out
 
     def visible(self, folder_id: int | None) -> bool:
         return folder_id is None or folder_id in self.folders

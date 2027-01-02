@@ -1,11 +1,11 @@
 {
   "name": "eavekit-drive-web",
-  "version": "0.2.5",
+  "version": "0.3.0",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
-  "exports": { ".": "./index.js", "./media.js": "./media.js", "./text.js": "./text.js" },
-  "files": ["hashfile.js", "index.js", "media.js", "sha256.js", "sha256.worker.js", "text.js", "upload.js", "locales"],
-  "peerDependencies": { "vue": "^3.5.0", "eavekit-web": "^0.1.0" },
+  "exports": { ".": "./index.js", "./page.js": "./page.js", "./page.css": "./page.css", "./media.js": "./media.js", "./text.js": "./text.js" },
+  "files": ["detail.js", "hashfile.js", "index.js", "media.js", "page.css", "page.js", "parts.js", "sha256.js", "sha256.worker.js", "text.js", "upload.js", "words.js", "locales"],
+  "peerDependencies": { "vue": "^3.5.0", "eavekit-web": "^0.1.32" },
   "scripts": { "test": "node --test" }
 }

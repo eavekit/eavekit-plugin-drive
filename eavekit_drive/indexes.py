@@ -2,7 +2,9 @@
 
 import logging
 
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, inspect, text
+
+from .models import FileItem
 
 log = logging.getLogger(__name__)
 
@@ -22,3 +24,10 @@ def create(conn: Connection) -> None:
             conn.execute(text("CREATE INDEX IF NOT EXISTS ix_files_name_fp_trgm ON files USING gin (name_fp gin_trgm_ops)"))
     except Exception as e:  # noqa: BLE001  没有权限时不影响启动，只是文件名搜索慢一点
         log.warning("pg_trgm 不可用，文件名搜索不走索引：%s", e)
+
+
+def link_key(conn: Connection) -> None:
+    """公开地址按编号找文件，老库补上唯一索引。"""
+    index = next(i for i in FileItem.__table__.indexes if i.name == "ux_files_link_key")
+    if index.name not in {i["name"] for i in inspect(conn).get_indexes("files")}:
+        index.create(conn)
