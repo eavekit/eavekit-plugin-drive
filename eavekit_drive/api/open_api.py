@@ -28,7 +28,7 @@ def add(router: APIRouter, g: Guards) -> None:
 
     def find(db, user, folder_id: int) -> tuple[drive.Tree, drive.Folder]:
         if not opened.on():
-            raise HTTPException(409, i18n.local(T("open.off")))
+            raise HTTPException(409, i18n.local(T("open.site") if ports.opens_itself(rt.site) else T("open.off")))
         tree = drive.load_tree(db, user)
         return tree, drive.get_folder(tree, folder_id)
 

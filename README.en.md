@@ -63,7 +63,8 @@ Every function of `DriveHost` has a default, and **anything you don't provide fo
 | `publish` | Single files can't be published to your site's own public folder. This has nothing to do with public folders |
 | `sign`, `check_sign` | Signs with the site's `vault` capability if there is one. Otherwise uses a random key created at startup, so open pages need refreshing after a restart. Sites with several processes must use a fixed key instead |
 | `files_dir`, `derived_dir` | Uses `files` and `derived` under `data_dir`. Back up the first. The second is generated again if you delete it |
-| `public_dir` | `public` next to `derived_dir`. Holds copies of public images. No backup needed, they're made again if you delete them |
+| `open_refused` | Folders can be made public. If your site overrides `publish`, all are refused until you override this function too |
+| `public_dir` | `open` in `derived_dir`. Holds copies of public images. No backup needed, they're made again if you delete them |
 | `disk_free` | Returns the free space on the disk that holds `files_dir`. Return `None` to skip the check |
 | `isolate` | Makes thumbnails and processes PDFs in the current process. A broken file could use up all the memory, so sites open to the public should do this in a child process |
 | `ensure_local`, `stored`, `prefetch` | All original files are on this server |
@@ -91,13 +92,14 @@ Off by default. To make folders public, turn on “Allow public folders” in th
 - Replace the extension of an image's address with `-400.webp`, `-800.webp` or `-1600.webp` to get a WebP of that width. Narrower images aren't enlarged.
 - Location, device and other metadata are removed from images before they're published, without losing quality. **SVGs, videos, PDFs and other files are served as they are, including any author or location in them.** HEIC, TIFF, AVIF, RAW and similar formats don't get a public address.
 - When a file leaves a public folder or goes to the trash, or the folder is restricted or no longer public, the address stops working by the time the action finishes. Browsers and CDNs may cache files but have to check with the server each time. If your CDN ignores `Cache-Control: no-cache`, clear its cache yourself.
+- Public folders don't change a file's `public` or call `publish`. Your site can refuse folders one by one with `open_refused`.
 - Moving, copying and restoring also need `files:publish` if they would make something public that wasn't. Anyone with `files:upload` can upload straight into a public folder.
 
 A public image is made the first time it's opened and kept in `public_dir` under the same name as in the address. Your gateway can serve that folder directly, so images that have already been made stay available while the back end is down:
 
 ```nginx
 location ~ "^/api/drive/open/([a-z2-7]{26}(?:-[0-9]+)?\.(?:jpg|png|webp|gif))$" {
-    root /srv/site/data/drive/public;   # the folder DriveHost.public_dir returns
+    root /srv/site/data/drive/derived/open;   # the folder DriveHost.public_dir returns
     add_header Cache-Control no-cache;
     add_header X-Content-Type-Options nosniff;
     try_files /$1 @drive;               # the back end makes those that are missing
@@ -112,6 +114,7 @@ If the gateway serves them, images that have already been made can stay availabl
 - `quota_gb` limits the total size of original files, including old versions, the trash, and permanently deleted files that are still being kept. Identical content counts once, and thumbnails don't count.
 - `keep_free_mb` is the disk space to keep free, 512 MB by default. When either limit is reached, uploads are refused with a 507 and everything else keeps working.
 - Uploads are first written to the system's temporary folder. If the system disk is small or `/tmp` is in memory, set the `TMPDIR` environment variable to a folder on another disk.
+- Both limits are checked only in Drive's own routes for uploading, adding versions, creating and saving online. Copies share the same content and take no extra space. Site code that calls `storage.save_stream` directly is never checked or refused. If it then adds rows to `files` or `file_versions`, those count as used space.
 - `max_image_mp` limits the pixels of an image. Larger ones don't get thumbnails or WebP, but their public address still serves the original size. Lower it on servers with little memory.
 
 ### Background processing
@@ -130,7 +133,7 @@ These are “Remove permanently deleted files from disk”, “Empty Drive trash
 
 The package is `eavekit-drive-web`. It needs Vue 3.5. `host.api` has to provide `get`, `post`, `put`, `del` and `uploadPlain`, which throw when something goes wrong.
 
-The ready-made page is in `page.js`, at `/drive`. It's loaded automatically when you install the plugin from the plugin manager. It has drag-and-drop and paste to upload, multiple selection, public addresses, version history and the trash, and works on phones and in dark mode. If you bundle the front end yourself, use it like this:
+The ready-made page is in `page.js`, at `/drive`. It's loaded automatically when you install the plugin from the plugin manager. If you bundle the front end yourself and keep using `drivePlugin()`, no page or menu item is added. Import `page.js` only if you want the ready-made page. It has drag-and-drop and paste to upload, multiple selection, public addresses, version history and the trash, and works on phones and in dark mode. To use it:
 
 ```js
 import drive from 'eavekit-drive-web/page.js'
@@ -288,14 +291,14 @@ What people can see always follows the rules in [Restricted folders and signatur
 - If your site's own tables need to refer to files, use `ForeignKey(FileItem.__table__.c.id)`, and call `kit.prepare()` before you create your own tables.
 - PostgreSQL's search indexes are created in an upgrade step. If `pg_trgm` can't be installed, this is only logged, and searches with typos then find nothing.
 
-There are three folders on the disk. `files_dir` holds the original files. Back it up together with the database, because you can't restore if either one is missing. `derived_dir` holds thumbnails and previews, and `public_dir` holds copies of public images. Both are made again if you delete them.
+There are two folders on the disk. `files_dir` holds the original files. Back it up together with the database, because you can't restore if either one is missing. `derived_dir` holds thumbnails, previews and copies of public images, which are made again if you delete them.
 
 ## Disable and remove
 
 - **Disable**: the routes stop working and the trash is no longer emptied automatically. The five tables and the files on disk are kept, and everything carries on when you install it again. If your gateway serves `public_dir`, delete that folder first, or public images stay available.
 - Photo Recognition depends on events that Drive sends, and Search's content sources may use Drive's tables too. While it's disabled, new photos aren't recognized automatically, and sources that depend on `files` have to be removed along with it.
 - If your site's own tables have foreign keys to `files`, you can't drop just Drive's tables.
-- **Remove**: first download the files you want to keep and drop the foreign keys that point to `files`. Then drop `file_texts`, `file_versions`, `purge_holds`, `files` and `folders`, in that order, and finally delete `files_dir`, `derived_dir` and `public_dir`. This can't be undone.
+- **Remove**: first download the files you want to keep and drop the foreign keys that point to `files`. Then drop `file_texts`, `file_versions`, `purge_holds`, `files` and `folders`, in that order, and finally delete `files_dir` and `derived_dir`. This can't be undone.
 
 ## Upgrade notes
 

@@ -75,3 +75,7 @@ test('现成的页面放在 /drive，中英文都有标题', async () => {
   const [block] = make({ lang: 'en', api: {} }).blocks
   assert.deepEqual([block.path, block.perm, block.label(), make({ api: {} }).blocks[0].label()], ['/drive', 'files:view', 'Drive', '网盘'])
 })
+
+test('照旧写 drivePlugin() 的站点不多出页面', async () => {
+  assert.deepEqual(drivePlugin(), { ...drivePlugin(), blocks: [] })
+})

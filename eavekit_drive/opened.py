@@ -22,11 +22,12 @@ from eavekit import i18n
 from fastapi import HTTPException
 from sqlalchemy import event, inspect, select
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from . import clean, derive, work
 from . import service as drive
 from .models import KEY_LENGTH, FileItem, Folder, new_key
-from .ports import can, rt, setting
+from .ports import can, opens_itself, rt, setting
 from .text import T
 
 log = logging.getLogger(__name__)
@@ -63,7 +64,7 @@ def marked(db: Session) -> set[int]:
 
 
 def on() -> bool:
-    return bool(setting("public_folders"))
+    return bool(setting("public_folders")) and not opens_itself(rt.site)
 
 
 def shows(ext: str) -> bool:
@@ -95,6 +96,8 @@ def mark(db: Session, tree: drive.Tree, f: Folder, user: Any, want: bool) -> Non
     """改 f 的公开标记，不提交。tree 是这个人的。"""
     if want and drive.restricted_root(tree, f.id) is not None:
         raise HTTPException(400, i18n.local(T("open.closed")))
+    if want and (why := rt.site.open_refused(db, user, f)):
+        raise HTTPException(403, why)
     f.open_at, f.open_by = (drive.utcnow(), rt.site.username(user)) if want else (None, None)
     db.flush()
     if want:
@@ -114,8 +117,9 @@ def unmark_inside(db: Session, folder_id: int) -> None:
 def fill(db: Session) -> None:
     """给公开文件夹里还没有编号的补上：升级以前的，和换回旧版期间添加的。"""
     if ids := marked(db):
-        for item in db.scalars(select(FileItem).where(FileItem.folder_id.in_(ids), FileItem.link_key.is_(None))):
-            item.link_key = new_key()
+        for item in db.scalars(select(FileItem).where(FileItem.folder_id.in_(ids), FileItem.link_key.is_(None))).all():
+            item.link_key, item.updated_at = new_key(), item.updated_at
+            flag_modified(item, "updated_at")  # 只是补编号，不算改过
         db.flush()
 
 

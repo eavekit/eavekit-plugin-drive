@@ -7,7 +7,7 @@ import pytest
 from PIL import Image, ImageDraw
 from sqlalchemy import select, text
 
-from eavekit_drive import clean, opened
+from eavekit_drive import clean, opened, ports, storage
 from eavekit_drive.models import FileItem
 from eavekit_drive.ports import rt
 
@@ -280,6 +280,41 @@ def test_old_files_get_an_address(box):
     assert info(box.boss, box.a)["open_path"] is None
     box.boss.post("/files/move", json={"file_ids": [box.b["id"]], "target_id": box.pub})
     assert info(box.boss, box.a)["open_path"] and info(box.boss, box.b)["open_path"]
+
+
+def test_filling_in_addresses_is_not_an_edit(box):
+    with box.site.session() as db:
+        db.execute(text("UPDATE files SET link_key = NULL, updated_at = NULL"))
+        db.commit()
+        opened.fill(db)
+        db.commit()
+        item = db.get(FileItem, box.a["id"])
+        assert item.link_key and item.updated_at is None
+
+
+def test_site_can_refuse(box, monkeypatch):
+    """站点按文件夹拒绝。自己管公开流程、又没说公开文件夹怎么办的，一律不行，已经公开的也打不开。"""
+    at, go = info(box.boss, box.a)["open_path"], lambda f: box.boss.put(f"/files/folders/{f}/open", json={"open": True})
+    asked = []
+
+    class Mine(ports.DriveHost):
+        def publish(self, *a):
+            asked.append(a)
+
+    monkeypatch.setattr(rt, "site", Mine())
+    r = go(box.priv)
+    assert r.status_code == 409 and "自己的公开流程" in r.text and code(box, at) == 404
+    Mine.open_refused = lambda self, db, user, folder: "要先审批" if folder.name == "私有" else None
+    r = go(box.priv)
+    assert r.status_code == 403 and "要先审批" in r.text and code(box, at) == 200
+    with box.site.session() as db:
+        assert asked == [] and not db.get(FileItem, box.a["id"]).public
+
+
+def test_direct_writes_are_not_limited(lab, monkeypatch):
+    """站点代码直接存文件的，不看容量和剩余空间。"""
+    monkeypatch.setattr(rt.site, "disk_free", lambda: 0)
+    assert storage.save_stream(io.BytesIO(b"x"), "txt", 10)[1] == 1
 
 
 # ---------------- 容量 ----------------

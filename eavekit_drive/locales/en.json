@@ -137,5 +137,6 @@
   "open.off": "Public folders are turned off. Turn them on in settings first",
   "open.closed": "Restricted folders and the folders inside them can't be public. Remove the restriction or move the folder out first",
   "open.deny": "This would make private content public. You need the “Set public folders” permission",
-  "open.busy": "Another image is being processed. Try again shortly"
+  "open.busy": "Another image is being processed. Try again shortly",
+  "open.site": "This site has its own way of publishing files, so folders can't be made public"
 }

@@ -63,7 +63,8 @@ kit = Kit(Site(), [DrivePlugin(Mine())])
 | `publish` | 不能将单个文件发布到站点自己的公开目录。与公开文件夹无关 |
 | `sign`、`check_sign` | 站点有 `vault` 能力时用它签名。没有时使用启动时生成的随机密钥，重启后已打开的页面需要刷新，多进程的站点必须改用固定密钥 |
 | `files_dir`、`derived_dir` | 使用 `data_dir` 下的 `files` 和 `derived`。前者需要备份，后者删除后会重新生成 |
-| `public_dir` | `derived_dir` 旁边的 `public`，存放公开图片的副本。无需备份，删除后会重新生成 |
+| `open_refused` | 可以将文件夹设为公开。已改写 `publish` 的站点默认一律拒绝，改写本函数后才能使用公开文件夹 |
+| `public_dir` | `derived_dir` 下的 `open`，存放公开图片的副本。无需备份，删除后会重新生成 |
 | `disk_free` | 返回 `files_dir` 所在磁盘的剩余空间。返回 `None` 时不检查 |
 | `isolate` | 在当前进程中生成缩略图和处理 PDF。损坏的文件可能耗尽内存，对外开放的站点需要放入子进程 |
 | `ensure_local`、`stored`、`prefetch` | 原文件都在当前服务器上 |
@@ -91,13 +92,14 @@ kit = Kit(Site(), [DrivePlugin(Mine())])
 - 图片地址去掉扩展名，加上 `-400.webp`、`-800.webp` 或 `-1600.webp`，得到相应宽度的 WebP。图片比该宽度窄时不放大。
 - 图片公开前会移除拍摄位置、设备等附加信息，画质不变。**SVG、视频、PDF 和其他文件按原样提供，其中的作者、位置等信息不会移除。** HEIC、TIFF、AVIF、RAW 等格式不提供公开地址。
 - 移出公开文件夹、取消公开、设为受限或放入回收站后，地址在操作完成时立即失效。浏览器和 CDN 可以缓存，但每次使用前都需要向服务器确认；不遵循 `Cache-Control: no-cache` 的 CDN 需要自行清除缓存。
+- 公开文件夹不修改文件的 `public`，也不调用 `publish`。站点可以用 `open_refused` 按文件夹拒绝。
 - 移动、复制和恢复时，如果会公开原本不公开的内容，也需要 `files:publish`。拥有 `files:upload` 的用户可以直接上传到公开文件夹。
 
 公开图片第一次访问时生成，保存在 `public_dir`，文件名与地址中的相同。网关可以直接提供该文件夹，后台停止时已生成的图片仍可访问：
 
 ```nginx
 location ~ "^/api/drive/open/([a-z2-7]{26}(?:-[0-9]+)?\.(?:jpg|png|webp|gif))$" {
-    root /srv/site/data/drive/public;   # DriveHost.public_dir 所在的文件夹
+    root /srv/site/data/drive/derived/open;   # DriveHost.public_dir 所在的文件夹
     add_header Cache-Control no-cache;
     add_header X-Content-Type-Options nosniff;
     try_files /$1 @drive;               # 还没有生成的由后台生成
@@ -112,6 +114,7 @@ location @drive { proxy_pass http://127.0.0.1:8000; }
 - `quota_gb` 限制原文件的总大小，包括历史版本、回收站和永久删除后仍在保留期内的文件，内容相同的只计算一次，不包括缩略图。
 - `keep_free_mb` 是磁盘需要保留的空间，默认 512 MB。达到任意一项限制时停止上传，返回 507，其他功能不受影响。
 - 上传的文件先写入系统的临时文件夹。系统盘较小或 `/tmp` 使用内存时，用环境变量 `TMPDIR` 改为其他磁盘上的文件夹。
+- 两项限制只在网盘的上传、新版本、新建和在线保存的接口中检查，复制文件不占用新的空间。站点代码直接调用 `storage.save_stream` 时不检查，也不会被拒绝；之后写入 `files` 或 `file_versions` 的，计入已用空间。
 - `max_image_mp` 限制图片的像素，超过的不生成缩略图和 WebP，公开地址仍提供原尺寸。内存较小的服务器可以调低。
 
 ### 后台处理
@@ -130,7 +133,7 @@ location @drive { proxy_pass http://127.0.0.1:8000; }
 
 安装包为 `eavekit-drive-web`，需要 Vue 3.5。`host.api` 需要提供 `get`、`post`、`put`、`del`、`uploadPlain`，出错时抛出异常。
 
-现成的页面在 `page.js`，地址为 `/drive`，在插件管理中安装时自动加载。支持拖放和粘贴上传、多选、公开地址、历史版本和回收站，适配手机和深色模式。自己打包前端的站点这样使用：
+现成的页面在 `page.js`，地址为 `/drive`，在插件管理中安装时自动加载。自己打包前端的站点继续使用 `drivePlugin()` 时，不会增加页面和菜单；需要现成页面时，才引用 `page.js`。支持拖放和粘贴上传、多选、公开地址、历史版本和回收站，适配手机和深色模式。引用方法：
 
 ```js
 import drive from 'eavekit-drive-web/page.js'
@@ -288,14 +291,14 @@ createKit({ host, plugins: [drive(host)] })
 - 站点自己的表需要引用文件时，使用 `ForeignKey(FileItem.__table__.c.id)`，并在创建自己的表之前调用 `kit.prepare()`。
 - PostgreSQL 的搜索索引在升级步骤中创建。无法安装 `pg_trgm` 时只记录日志，此时输入有错字时无法搜索到。
 
-磁盘上有三个目录：`files_dir` 存放原文件，需要与数据库一起备份，缺少任何一个都无法恢复；`derived_dir` 存放缩略图和预览，`public_dir` 存放公开图片的副本，这两个删除后会重新生成。
+磁盘上有两个目录：`files_dir` 存放原文件，需要与数据库一起备份，缺少任何一个都无法恢复；`derived_dir` 存放缩略图、预览和公开图片的副本，删除后会重新生成。
 
 ## 停用和移除
 
 - **停用**：接口不再可用，回收站不再自动清空。五张表和磁盘上的文件保留，重新安装后继续使用。网关直接提供 `public_dir` 时，需要先删除该文件夹，否则已公开的图片仍可访问。
 - 照片识别依赖网盘发送的事件，检索的内容来源也可能使用网盘的数据表。停用后新照片不会自动识别，依赖 `files` 的来源需要一并移除。
 - 站点自己的表有外键指向 `files` 时，不能只删除网盘的表。
-- **移除**：先下载需要保留的文件，删除指向 `files` 的外键，再依次删除 `file_texts`、`file_versions`、`purge_holds`、`files`、`folders`，最后删除 `files_dir`、`derived_dir` 和 `public_dir`。此操作无法撤销。
+- **移除**：先下载需要保留的文件，删除指向 `files` 的外键，再依次删除 `file_texts`、`file_versions`、`purge_holds`、`files`、`folders`，最后删除 `files_dir` 和 `derived_dir`。此操作无法撤销。
 
 ## 升级记录
 
