@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from eavekit import i18n
 from eavekit.words import terms as textindex
 from eavekit.words.match import sounds_like
 from fastapi import HTTPException
@@ -18,6 +19,7 @@ from sqlalchemy.orm import Session
 from . import pyindex, storage
 from .models import FileItem, FileText, FileVersion, Folder, is_private_folder
 from .ports import can, rt
+from .text import T
 
 
 def utcnow() -> datetime:
@@ -45,7 +47,7 @@ _BAD_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 def clean_name(name: str) -> str:
     name = _BAD_NAME.sub("_", (name or "").strip()).strip(". ")
     if not name:
-        raise HTTPException(400, "名称不能为空")
+        raise HTTPException(400, i18n.local(T("name.empty")))
     return name[:255]
 
 
@@ -146,7 +148,7 @@ def guard_leave_restricted(tree: Tree, user: Any, sources: list[int | None], tar
     for fid in sources:
         src = restricted_root(tree, fid)
         if src is not None and src != dest:
-            raise HTTPException(403, f"没有“查看受限文件夹”权限，不能将其中的内容{verb}到外部")
+            raise HTTPException(403, i18n.local(T("leave", verb=verb)))
 
 
 def get_folder(tree: Tree, folder_id: int | None) -> Folder | None:
@@ -154,7 +156,7 @@ def get_folder(tree: Tree, folder_id: int | None) -> Folder | None:
         return None
     f = tree.folders.get(folder_id)
     if f is None:
-        raise HTTPException(404, "文件夹不存在")
+        raise HTTPException(404, i18n.local(T("folder.none")))
     return f
 
 
@@ -167,11 +169,11 @@ def split_rel_path(rel: str) -> list[str]:
     parts = [p.strip() for p in (rel or "").replace("\\", "/").split("/")]
     parts = [p for p in parts if p and p != "."]
     if any(p == ".." for p in parts):
-        raise HTTPException(400, "路径不能包含 ..")
+        raise HTTPException(400, i18n.local(T("path.up")))
     if parts and re.fullmatch(r"[A-Za-z]:", parts[0]):
-        raise HTTPException(400, "只能使用相对路径")
+        raise HTTPException(400, i18n.local(T("path.relative")))
     if len(parts) > MAX_PATH_DEPTH:
-        raise HTTPException(400, f"文件夹层级过深，最多 {MAX_PATH_DEPTH} 层")
+        raise HTTPException(400, i18n.local(T("path.deep", n=MAX_PATH_DEPTH)))
     return [clean_name(p) for p in parts]
 
 
@@ -385,4 +387,4 @@ def sign(file_id: int, purpose: str = "preview") -> str:
 
 def check_sign(file_id: int, k: str, purpose: str = "preview") -> None:
     if not k or not rt.site.check_sign(k, purpose, file_id):
-        raise HTTPException(403, "预览链接已过期，请刷新页面")
+        raise HTTPException(403, i18n.local(T("link.old")))

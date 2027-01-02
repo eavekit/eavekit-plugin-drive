@@ -15,6 +15,7 @@ from PIL import Image, ImageOps
 
 from . import derive
 from .imgutil import check_pixels, lqip
+from .text import T, why
 from .work import conf
 
 VIDEO_EXTS = {"mp4", "m4v", "mov", "webm", "mkv", "avi"}
@@ -47,17 +48,17 @@ def has_poster(item) -> bool:
 def save_poster(sha: str, data: bytes) -> str | None:
     """把浏览器截的一帧存成缩略图，返回模糊占位。不是图片时抛 ValueError。"""
     if len(data) > POSTER_MAX_BYTES:
-        raise ValueError("封面图片过大，请压缩后重试")
+        raise ValueError(T("poster.large"))
     side = conf().thumb_side
     try:
         with Image.open(io.BytesIO(data)) as im:
             if im.format not in ("JPEG", "PNG", "WEBP"):
-                raise ValueError("封面仅支持 JPG、PNG 和 WebP")
+                raise ValueError(T("poster.kind"))
             im.draft("RGB", (side * 2, side * 2))  # JPEG 按缩小比例解码
             check_pixels(im)
             im = ImageOps.exif_transpose(im).convert("RGB")
     except (OSError, SyntaxError, Image.DecompressionBombError) as e:
-        raise ValueError(f"封面图无法解析：{e}") from None
+        raise ValueError(T("poster.bad", why=why(e))) from None
     im.thumbnail((side, side))
     derive._save_thumb(sha, im)
     return lqip(im)

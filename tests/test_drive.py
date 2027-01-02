@@ -327,3 +327,24 @@ def test_trash_restore_and_auto_empty(make):
 def test_task_names_carry_the_plugin():
     """框架按任务名记上次什么时候做的，重名的后一个不会跑。"""
     assert all(t.name.startswith("网盘") for t in DrivePlugin.tasks)
+
+
+def test_in_english(make):
+    """存的是中文，英文的人看到英文。站点没开英文的仍是中文。"""
+    c, en = make(), {**ANN, "Accept-Language": "en"}
+    c.site.languages = ("zh-CN", "en")
+    f = up(c, ANN, "坏.png", b"not a picture")
+    c.queue.run_pending()
+    with Session(c.site.eng) as s:
+        assert s.get(FileItem, f["id"]).meta["derive_error"].startswith("无法处理此文件")
+    told = c.get(f"/files/{f['id']}", headers=en).json()
+    assert told["jobs"][0]["error"] == told["meta"]["derive_error"] == "Couldn't process this file. It may be damaged"
+    assert c.get(f"/files/{f['id']}", headers=ANN).json()["jobs"][0]["error"].startswith("无法处理此文件")
+    missing = c.post("/files", headers=en, data={"sha256": "0" * 64, "size": "5", "filename": "a.txt"})
+    assert missing.json()["detail"] == {"message": "This content isn't in Drive yet. Upload the file", "need_upload": True}
+    assert c.post("/files", headers=en, files={"file": ("a.exe", b"x")}).json()["detail"].startswith("Files of type .exe aren't supported")
+    mine = up(c, BOSS, "a.txt")
+    assert c.delete("/files", headers=en, params={"ids": mine["id"]}).json()["detail"].startswith("You can only delete files you uploaded")
+    assert c.delete("/files", headers=ANN, params={"ids": mine["id"]}).json()["detail"].startswith("只能删除自己上传的文件；")
+    c.site.languages = ("zh-CN",)
+    assert c.get(f"/files/{f['id']}", headers=en).json()["jobs"][0]["error"].startswith("无法处理此文件")

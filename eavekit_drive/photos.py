@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from eavekit import i18n
 from fastapi import HTTPException
 from sqlalchemy import Select, func
 from sqlalchemy.orm import Session
@@ -14,6 +15,7 @@ from . import service as drive
 from .models import FileItem
 from .ports import rt
 from .processing import save_text
+from .text import T
 
 
 class Photos:
@@ -41,7 +43,7 @@ class Photos:
         if folder == "root":
             return stmt if recursive else stmt.where(FileItem.folder_id.is_(None))
         if not folder.isdecimal():
-            raise HTTPException(400, "文件夹编号不正确")
+            raise HTTPException(400, i18n.local(T("folder.number")))
         if recursive:
             return stmt.where(FileItem.id.in_(finding.within(db, user, int(folder))))
         drive.get_folder(drive.load_tree(db, user), int(folder))

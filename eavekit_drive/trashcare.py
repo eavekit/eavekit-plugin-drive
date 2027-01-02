@@ -13,6 +13,7 @@ import re
 from collections import defaultdict
 from datetime import timedelta
 
+from eavekit import i18n
 from fastapi import HTTPException
 from sqlalchemy import delete as sa_delete
 from sqlalchemy import select, update
@@ -22,6 +23,7 @@ from . import derive, storage
 from . import service as drive
 from .models import FileItem, FileText, FileVersion, Folder, PurgeHold
 from .ports import can, emit, rt, setting
+from .text import T
 
 log = logging.getLogger(__name__)
 
@@ -37,13 +39,13 @@ def check_owner(user, owners: list[str], what: str) -> None:
         return
     others = sorted({o for o in owners if o != rt.site.username(user)})
     if others:
-        raise HTTPException(403, f"只能删除自己上传的{what}；如需删除他人的文件，请联系上传者或管理员")
+        raise HTTPException(403, i18n.local(T("own", what=what)))
 
 
 def see_all(db: Session, tree: drive.Tree, f: Folder, include_trashed: bool = False) -> None:
     """这个文件夹里的每一层都看得到才放行。tree 是这个人的。"""
     if drive.load_tree(db, None, include_trashed).descendants(f.id) - set(tree.folders):
-        raise HTTPException(403, "其中包含你无权查看的内容，请联系管理员删除")
+        raise HTTPException(403, i18n.local(T("hidden.inside")))
 
 
 def check_folder(db: Session, user, tree: drive.Tree, f: Folder) -> None:
@@ -55,19 +57,19 @@ def check_folder(db: Session, user, tree: drive.Tree, f: Folder) -> None:
     sub = tree.descendants(f.id) | {f.id}
     owners = [tree.folders[i].created_by for i in sub if i in tree.folders]
     owners += list(db.scalars(select(FileItem.created_by).where(FileItem.folder_id.in_(sub), FileItem.deleted_at.is_(None))))
-    check_owner(user, owners, "文件夹和文件")
+    check_owner(user, owners, T("own.all"))
 
 
 def after_trash(db: Session, user, items: list[FileItem], request=None) -> None:
     names, me = [i.name for i in items], rt.site.username(user)
-    rt.host.audit(db, user, "file.trash", "、".join(names[:5]) + (f" 等 {len(names)} 个" if len(names) > 5 else ""), request=request)
+    rt.host.audit(db, user, "file.trash", T("names.files", names=names[:5], n=len(names)) if len(names) > 5 else T("names", names=names), request=request)
     by_owner: dict[str, list[str]] = defaultdict(list)
     for i in items:
         if i.created_by and i.created_by != me:
             by_owner[i.created_by].append(i.name)
     for owner, files in by_owner.items():
-        rt.site.tell(db, owner, "file.trashed", f"{rt.site.display_name(user)} 把你上传的 {len(files)} 个文件移入回收站",
-                     "、".join(files[:10]), "/drive?view=trash")
+        rt.site.tell(db, owner, "file.trashed", T("tell.trashed", who=rt.site.display_name(user), n=len(files)),
+                     T("names", names=files[:10]), "/drive?view=trash")
 
 
 # ---------------- 永久删除 ----------------
@@ -154,8 +156,8 @@ def auto_empty(db: Session) -> dict[str, int]:
     for who, items in due.items():
         day = min(drive.aware(i.deleted_at) for i in items).date().isoformat()
         out["reminded"] += rt.site.tell(db, who, "file.trash_expiring",
-                                        f"你删除的 {len(items)} 个文件将在 {REMIND_DAYS} 天内从回收站永久删除",
-                                        "、".join(i.name for i in items[:10]), "/drive?view=trash", f"trash-expiring:{day}")
+                                        T("tell.expiring", n=len(items), days=REMIND_DAYS),
+                                        T("names", names=[i.name for i in items[:10]]), "/drive?view=trash", f"trash-expiring:{day}")
     # 到期：先清文件夹（连同里面的），再清单个文件
     # 逐项提交：一项出错只跳过它，不能让整个回收站从此清不动
     db.commit()
@@ -170,7 +172,7 @@ def auto_empty(db: Session) -> dict[str, int]:
                     continue
                 if model is Folder and rt.site.folder_lock(obj):  # 站点自己维护的，由站点放回去
                     continue
-                purge(db, obj, "回收站自动清空")
+                purge(db, obj, "回收站自动清空")  # i18n: 存下来的值
                 db.commit()
                 out["purged"] += 1
             except Exception:  # noqa: BLE001

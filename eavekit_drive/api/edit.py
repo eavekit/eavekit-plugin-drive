@@ -14,6 +14,7 @@ import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from eavekit import i18n
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
@@ -26,6 +27,7 @@ from ..models import FileItem, FileVersion, Folder
 from ..ports import can, extensions, require_admin, rt, username
 from ..processing import content_changed, save_text
 from ..schemas import FileOut
+from ..text import T
 from ._common import Guards, alive, download_name, file_out
 from .versions import archive_current, lock
 
@@ -39,7 +41,7 @@ MAX_COPY = 2000
 
 def _decode(data: bytes) -> tuple[str, str]:
     if b"\x00" in data[:8192]:
-        raise HTTPException(400, "此文件不是文本，不能在线编辑")
+        raise HTTPException(400, i18n.local(T("edit.binary")))
     if data.startswith(b"\xef\xbb\xbf"):
         return data[3:].decode("utf-8", errors="replace"), "utf-8-sig"
     try:
@@ -54,9 +56,9 @@ def _decode(data: bytes) -> tuple[str, str]:
 
 def _editable(item: FileItem) -> None:
     if item.ext not in EDITABLE:
-        raise HTTPException(400, (f".{item.ext} 文件" if item.ext else "没有扩展名的文件") + "不能在线编辑，可以下载修改后“上传新版本”")
+        raise HTTPException(400, i18n.local(T("edit.ext", ext=item.ext) if item.ext else T("edit.noext")))
     if item.size > MAX_EDIT:
-        raise HTTPException(400, f"文件超过 {MAX_EDIT // 1024 // 1024} MB，不能在线编辑，请下载修改后上传新版本")
+        raise HTTPException(400, i18n.local(T("edit.large", mb=MAX_EDIT // 1024 // 1024)))
 
 
 def _store_bytes(db, data: bytes, ext: str) -> tuple[str, int, str]:
@@ -73,16 +75,16 @@ def _store_bytes(db, data: bytes, ext: str) -> tuple[str, int, str]:
 
 class ContentIn(BaseModel):
     content: str = Field(max_length=MAX_EDIT)
-    base_version: int | None = Field(None, description="打开时的版本号；期间别人保存过时报 409。不传 = 直接覆盖")
-    base_sha256: str | None = Field(None, max_length=64, description="打开时内容的 SHA-256：合并保存不升版本号，只有它能看出内容换过")
+    base_version: int | None = Field(None, description="打开时的版本号；期间别人保存过时报 409。不传 = 直接覆盖")  # i18n: 接口文档里用
+    base_sha256: str | None = Field(None, max_length=64, description="打开时内容的 SHA-256：合并保存不升版本号，只有它能看出内容换过")  # i18n: 接口文档里用
 
 
 def _check_base(item: FileItem, body: ContentIn) -> None:
     cur, who = item.version or 1, item.updated_by or item.created_by
     if body.base_version is not None and body.base_version != cur:
-        raise HTTPException(409, f"{who} 已保存第 {cur} 版，你打开的是第 {body.base_version} 版，请重新打开后编辑")
+        raise HTTPException(409, i18n.local(T("edit.version", who=who, now=cur, opened=body.base_version)))
     if body.base_sha256 and body.base_sha256 != item.sha256:
-        raise HTTPException(409, f"{who} 已修改此文件，你打开的不是最新内容，请重新打开后编辑")
+        raise HTTPException(409, i18n.local(T("edit.changed", who=who)))
 
 
 # ---------------- 新建 ----------------
@@ -107,7 +109,7 @@ def _version(db, user, file_id: int, version_id: int) -> tuple[FileItem, FileVer
     item = alive(db, [file_id], drive.load_tree(db, user))[0]
     v = db.get(FileVersion, version_id)
     if v is None or v.file_id != item.id:
-        raise HTTPException(404, "版本不存在")
+        raise HTTPException(404, i18n.local(T("version.none")))
     return item, v
 
 
@@ -129,11 +131,11 @@ def add(router: APIRouter, g: Guards) -> None:
         item = alive(db, [file_id], tree)[0]
         ports.guard_files([item])
         if item.ext not in EDITABLE:
-            raise HTTPException(400, "此文件不能在线编辑")
+            raise HTTPException(400, i18n.local(T("edit.not")))
         _check_base(item, body)
         data = body.content.encode("utf-8")
         if len(data) > MAX_EDIT:
-            raise HTTPException(413, f"内容超过 {MAX_EDIT // 1024 // 1024} MB")
+            raise HTTPException(413, i18n.local(T("edit.long", mb=MAX_EDIT // 1024 // 1024)))
         rel, size, sha = _store_bytes(db, data, item.ext)
         try:
             lock(db, item)
@@ -183,10 +185,10 @@ def add(router: APIRouter, g: Guards) -> None:
         ext = storage.ext_of(name)
         if ext not in EDITABLE:
             if re.fullmatch(r"[a-z]{1,5}", ext or ""):  # 写了别的扩展名（如 .docx）
-                raise HTTPException(400, f"只能新建文本类文件：{'、'.join(sorted(EDITABLE))}")
+                raise HTTPException(400, i18n.local(T("new.ext", all=sorted(EDITABLE))))
             name, ext = name + ".md", "md"
         if ext not in extensions():
-            raise HTTPException(400, f"设置中未允许 .{ext} 文件，请先在“允许上传的扩展名”中添加")
+            raise HTTPException(400, i18n.local(T("new.allow", ext=ext)))
         rel, size, sha = _store_bytes(db, body.content.encode("utf-8"), ext)
         item = FileItem(name=drive.unique_file_name(db, body.folder_id, name), file_type="", status="0", size=size,
                         ext=ext, storage_path=rel, created_by=username(user), folder_id=body.folder_id, sha256=sha,
@@ -209,19 +211,19 @@ def add(router: APIRouter, g: Guards) -> None:
         folders = [drive.get_folder(tree, fid) for fid in body.folder_ids]
         for f in folders:
             if f.restricted and not can(user, "files:restricted"):
-                raise HTTPException(403, f"“{f.name}”是受限文件夹，没有权限复制")
+                raise HTTPException(403, i18n.local(T("copy.closed", name=f.name)))
             if body.target_id is not None and (body.target_id == f.id or body.target_id in tree.descendants(f.id)):
-                raise HTTPException(400, f"不能将“{f.name}”复制到自身")
+                raise HTTPException(400, i18n.local(T("copy.self", name=f.name)))
         # 复制出来的副本落在目标文件夹：私有项目成员不能借「复制」把项目材料带出受限范围
         drive.guard_leave_restricted(tree, user, [i.folder_id for i in files] + [f.id for f in folders],
-                                     body.target_id, "复制")
+                                     body.target_id, T("verb.copy"))
         all_folders = set()
         for f in folders:
             all_folders |= tree.descendants(f.id) | {f.id}
         inner = db.scalars(select(FileItem).where(FileItem.folder_id.in_(all_folders), FileItem.deleted_at.is_(None))
                            .order_by(FileItem.id)).all() if all_folders else []
         if len(files) + len(inner) > MAX_COPY:
-            raise HTTPException(400, f"一次最多复制 {MAX_COPY} 个文件")
+            raise HTTPException(400, i18n.local(T("copy.many", n=MAX_COPY)))
         n = 0
         for src in files:
             copy_item(db, src, body.target_id, username(user))
@@ -244,7 +246,7 @@ def add(router: APIRouter, g: Guards) -> None:
 
         for f in folders:
             copy_folder(f, body.target_id)
-        rt.host.audit(db, user, "file.copy", f"{n} 个文件", f"到文件夹 {body.target_id or '根目录'}")
+        rt.host.audit(db, user, "file.copy", T("log.copied", n=n), T("log.into", id=body.target_id) if body.target_id else T("log.root"))
         db.commit()
         rt.queue.kick()
         return {"files": n, "folders": len(folders)}
@@ -253,7 +255,7 @@ def add(router: APIRouter, g: Guards) -> None:
     def download_version(file_id: int, version_id: int, user: Downloader, db: DB, request: Request):
         item, v = _version(db, user, file_id, version_id)
         stem = Path(download_name(item)).stem
-        name = f"{stem}（第{v.version}版）" + (f".{v.ext}" if v.ext else "")
+        name = i18n.local(T("version.name", name=stem, n=v.version)) + (f".{v.ext}" if v.ext else "")
         path = rt.site.ensure_local(db, v)
         rt.site.downloaded(db, user, request, "version", [(f"{item.id}.v{v.id}", v.size, name)])
         return FileResponse(path, filename=name)
@@ -263,17 +265,17 @@ def add(router: APIRouter, g: Guards) -> None:
         """文本文件的旧版本内容（在页面上对比、查看）。"""
         _, v = _version(db, user, file_id, version_id)
         if v.ext not in EDITABLE or v.size > MAX_EDIT:
-            raise HTTPException(400, "这个版本不是文本，只能下载查看")
+            raise HTTPException(400, i18n.local(T("version.binary")))
         text, enc = _decode(rt.site.ensure_local(db, v).read_bytes())
         return {"content": text, "encoding": enc, "version": v.version}
 
     @router.delete("/{file_id}/versions/{version_id}", status_code=204)
     def delete_version(file_id: int, version_id: int, user: AnyUser, db: DB, request: Request):
         """删掉一个历史版本（仅超级管理员，用来腾空间）；磁盘文件没有别的记录在用时才删。"""
-        require_admin(db, request, user, "删除文件历史版本")
+        require_admin(db, request, user, T("step.version"))
         item, v = _version(db, user, file_id, version_id)
         rel = v.storage_path
         db.delete(v)
-        rt.host.audit(db, user, "file.version.delete", item.name, f"第 {v.version} 版")
+        rt.host.audit(db, user, "file.version.delete", item.name, T("log.version", n=v.version))
         trashcare.discard(db, rel, v.sha256, item.name, username(user))
         db.commit()

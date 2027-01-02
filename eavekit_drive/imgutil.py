@@ -5,6 +5,8 @@ import io
 
 from PIL import Image
 
+from .text import T
+
 LQIP_SIDE = 20
 # 在接口进程里直接解码的图片最多这么多像素：RGBA 一份约 64MB，加上旋转、转色的副本仍在容器内存里放得下
 MAX_INLINE_PIXELS = 16_000_000
@@ -19,7 +21,7 @@ def check_pixels(img: Image.Image, limit: int = MAX_INLINE_PIXELS) -> None:
     """
     w, h = img.size
     if w * h > limit:
-        raise ValueError(f"图片尺寸过大，{w}×{h}，请先缩小到 {limit // 10000} 万像素以内")
+        raise ValueError(T("pixels.many", w=w, h=h, most=limit))
 
 
 def flatten(img: Image.Image) -> Image.Image:

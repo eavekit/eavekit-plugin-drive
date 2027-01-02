@@ -8,9 +8,9 @@ function inWorker(file, onProgress) {
       if (data.done != null) return onProgress?.(data.done)
       w.terminate()
       if (data.hex) resolve(data.hex)
-      else reject(new Error(data.error || '计算校验值失败，请重试'))
+      else reject(new Error(data.error || '计算校验值失败，请重试')) // i18n: 不会显示，sha256File 接住后改在页面里算
     }
-    w.onerror = (e) => { w.terminate(); reject(new Error(e.message || '计算校验值失败，请重试')) }
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message || '计算校验值失败，请重试')) } // i18n: 同上
     w.postMessage({ file })
   })
 }

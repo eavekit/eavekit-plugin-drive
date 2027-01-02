@@ -34,6 +34,7 @@ from PIL import ExifTags, Image, ImageOps
 from . import storage
 from .imgutil import check_pixels, lqip
 from .imgutil import flatten as _flatten
+from .text import T
 from .work import call, conf
 
 if TYPE_CHECKING:  # PyMuPDF 加载后占约 30 MB，用到时才导入
@@ -233,7 +234,7 @@ def render_page(src: Path, sha: str, page: int, dpi: int) -> Path:
 
     with pymupdf.open(src) as doc:
         if not 1 <= page <= doc.page_count:
-            raise ValueError(f"页码超出范围，共 {doc.page_count} 页")
+            raise ValueError(T("page.range", n=doc.page_count))
         pg = doc[page - 1]
         pix = pg.get_pixmap(dpi=safe_dpi(pg, dpi))
         _atomic_write(out, pix.tobytes("jpeg", jpg_quality=85 if dpi < 200 else 90))
@@ -260,19 +261,19 @@ def preview_page(src: Path, sha: str, page: int, dpi: int) -> Path:
     if out.is_file():
         return out
     if _bad_pdfs.get(sha, 0) > time.monotonic():
-        raise RuntimeError("此 PDF 过于复杂，无法预览，请下载后查看")
+        raise RuntimeError(T("pdf.complex"))
     if not _page_slot.acquire(timeout=PAGE_WAIT):
-        raise RenderBusy("正在生成其他页面，请稍后重试")
+        raise RenderBusy(T("page.busy"))
     try:
         if _bad_pdfs.get(sha, 0) > time.monotonic():  # 排队时前一页已经失败
-            raise RuntimeError("此 PDF 过于复杂，无法预览，请下载后查看")
+            raise RuntimeError(T("pdf.complex"))
         return Path(call("render_pages", str(src), sha, [page], dpi, timeout=PAGE_TIMEOUT)[0])
     except (TimeoutError, MemoryError):
         now = time.monotonic()
         for k in [k for k, t in _bad_pdfs.items() if t <= now]:
             del _bad_pdfs[k]
         _bad_pdfs[sha] = now + PAGE_RETRY
-        raise RuntimeError("此 PDF 过于复杂，无法预览，请下载后查看") from None
+        raise RuntimeError(T("pdf.complex")) from None
     finally:
         _page_slot.release()
 
@@ -425,7 +426,7 @@ def derive(storage_path: str, ext: str, sha: str | None) -> dict[str, Any]:
     """处理一个文件，返回要写回数据库的字段（sha256、page_count、width、height、meta、taken_at、text、text_source）。"""
     src = storage.resolve(storage_path)
     if not src.is_file():
-        raise FileNotFoundError(f"磁盘上找不到 {storage_path}")
+        raise FileNotFoundError(T("disk.none", path=storage_path))
     sha = sha or sha256_of(src)
     out: dict[str, Any] = {"sha256": sha}
     if ext == "pdf":

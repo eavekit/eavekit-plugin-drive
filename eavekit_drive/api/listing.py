@@ -2,6 +2,7 @@
 
 from typing import Annotated
 
+from eavekit import i18n
 from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import func, select
 
@@ -9,6 +10,7 @@ from .. import service as drive
 from ..models import FileItem, Folder
 from ..ports import extensions, rt, setting
 from ..schemas import FileOut, Page, TrashOut
+from ..text import T
 from ._common import Guards, alive, file_out, parse_ids
 
 # ---------------- 列表与检索 ----------------
@@ -18,7 +20,7 @@ def _int(v: str) -> int:
     try:
         return int(v)
     except ValueError:
-        raise HTTPException(400, "文件夹 id 不正确") from None
+        raise HTTPException(400, i18n.local(T("folder.id"))) from None
 
 
 def _hidden_folder_ids(db, tree: drive.Tree) -> list[int]:
@@ -33,16 +35,16 @@ def add(router: APIRouter, g: Guards) -> None:
     def list_files(
         user: Viewer,
         db: DB,
-        folder: str | None = Query(None, description="文件夹 id；root = 根目录；不传 = 全部"),
+        folder: str | None = Query(None, description="文件夹 id；root = 根目录；不传 = 全部"),  # i18n: 接口文档里用
         recursive: bool = False,
-        q: str | None = Query(None, max_length=100, description="在名称、标签、备注、正文里搜"),
+        q: str | None = Query(None, max_length=100, description="在名称、标签、备注、正文里搜"),  # i18n: 接口文档里用
         name: str | None = None,
         file_type: str | None = None,
         status: str | None = None,
-        kind: str | None = Query(None, description="pdf / image / office / text / archive / video"),
+        kind: str | None = Query(None, description="pdf / image / office / text / archive / video"),  # i18n: 接口文档里用
         tag: str | None = None,
         public: bool | None = None,
-        uploader: str | None = Query(None, max_length=64, description="上传人账号名"),
+        uploader: str | None = Query(None, max_length=64, description="上传人账号名"),  # i18n: 接口文档里用
         sort: str = Query("-created", pattern=r"^-?(created|name|size|taken)$"),
         page: Annotated[int, Query(ge=1)] = 1,
         page_size: Annotated[int, Query(ge=1, le=200)] = 20,
@@ -68,7 +70,7 @@ def add(router: APIRouter, g: Guards) -> None:
             query = query.where(FileItem.status == status)
         if kind:
             if kind not in drive.EXT_GROUPS:
-                raise HTTPException(400, "kind 不正确")
+                raise HTTPException(400, i18n.local(T("kind.bad")))
             query = query.where(FileItem.ext.in_(drive.EXT_GROUPS[kind]))
         if tag:
             query = query.where(drive.has_tag(db, tag))

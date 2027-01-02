@@ -3,6 +3,7 @@
 from pathlib import Path
 from typing import Annotated, Literal
 
+from eavekit import i18n
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from sqlalchemy import select
 
@@ -10,8 +11,9 @@ from .. import pdf, ports, storage, trashcare
 from .. import service as drive
 from ..models import FileItem, FileText, FileVersion
 from ..ports import can, require_admin, rt, username
-from ..processing import save_text
+from ..processing import failure, save_text
 from ..schemas import FileBrief, FileDetail, FileOut, FileUpdate, MoveIn
+from ..text import T
 from . import instant
 from ._common import Guards, alive, check_ext, clean_tags, file_out, parse_ids, path_str, pick, store, takes
 from .versions import put_version
@@ -39,7 +41,7 @@ def _source_meta(source_mtime: str | None) -> dict:
     try:
         datetime.fromisoformat(source_mtime.replace("Z", "+00:00"))
     except ValueError:
-        raise HTTPException(400, "source_mtime 格式错误，应为 ISO 8601") from None
+        raise HTTPException(400, i18n.local(T("mtime.bad"))) from None
     return {"source_mtime": source_mtime}
 
 
@@ -70,7 +72,7 @@ def _restore_place(tree: drive.Tree, tree_all: drive.Tree, folder_id: int | None
             if drive.restricted_root(tree, f.id) == root:
                 return f.id
             break
-    raise HTTPException(409, f"原来的受限文件夹“{tree_all.folders[root].name}”也在回收站中，请先恢复该文件夹")
+    raise HTTPException(409, i18n.local(T("restore.first", name=tree_all.folders[root].name)))
 
 
 def add(router: APIRouter, g: Guards) -> None:
@@ -82,6 +84,8 @@ def add(router: APIRouter, g: Guards) -> None:
         item = alive(db, [file_id], tree)[0]
         base = file_out(item, tree)
         d = FileDetail(**base.model_dump(), meta=rt.site.visible_meta(item.meta, user))
+        if "derive_error" in d.meta:
+            d.meta = {**d.meta, "derive_error": i18n.local(failure(d.meta))}
         if item.ext == "pdf" and d.page_count is None:
             d.page_count = _pdf_pages(item)
         if item.sha256:
@@ -102,33 +106,33 @@ def add(router: APIRouter, g: Guards) -> None:
         user: Uploader,
         db: DB,
         file: Annotated[UploadFile | None, File()] = None,
-        upload_id: Annotated[str | None, Form(description="分块上传的 id，站点有分块上传时才能用，代替 file")] = None,
+        upload_id: Annotated[str | None, Form(description="分块上传的 id，站点有分块上传时才能用，代替 file")] = None,  # i18n: 接口文档里用
         name: Annotated[str | None, Form(max_length=255)] = None,
         file_type: Annotated[str, Form(max_length=64)] = "",
         status: Annotated[str, Form(max_length=16)] = "0",
         remark: Annotated[str | None, Form()] = None,
         folder_id: Annotated[int | None, Form()] = None,
-        tags: Annotated[str | None, Form(description="逗号分隔")] = None,
-        rel_path: Annotated[str | None, Form(max_length=2000, description="批量上传（文件夹/zip）时文件所在的相对目录，"
-                                             "如「活动/照片/2023」；在 folder_id 下逐级找同名文件夹并进去，没有就新建")] = None,
+        tags: Annotated[str | None, Form(description="逗号分隔")] = None,  # i18n: 接口文档里用
+        rel_path: Annotated[str | None, Form(max_length=2000, description="批量上传（文件夹/zip）时文件所在的相对目录，"  # i18n: 接口文档里用
+                                             "如「活动/照片/2023」；在 folder_id 下逐级找同名文件夹并进去，没有就新建")] = None,  # i18n: 接口文档里用
         on_conflict: Annotated[Literal["rename", "skip", "version"], Form(
-            description="目标文件夹里已有同名文件时：rename 另存为「名字(2)」（默认）；skip 内容相同就跳过，不同另存；"
-                        "version 内容相同就跳过，不同存成已有文件的新版本（需要编辑权限）")] = "rename",
-        source_mtime: Annotated[str | None, Form(max_length=40, description="文件原来的修改时间（ISO 8601；"
-                                                 "文件夹上传取本机文件时间，zip 取包里记的时间），记在 meta.source_mtime")] = None,
+            description="目标文件夹里已有同名文件时：rename 另存为「名字(2)」（默认）；skip 内容相同就跳过，不同另存；"  # i18n: 接口文档里用
+                        "version 内容相同就跳过，不同存成已有文件的新版本（需要编辑权限）")] = "rename",  # i18n: 接口文档里用
+        source_mtime: Annotated[str | None, Form(max_length=40, description="文件原来的修改时间（ISO 8601；"  # i18n: 接口文档里用
+                                                 "文件夹上传取本机文件时间，zip 取包里记的时间），记在 meta.source_mtime")] = None,  # i18n: 接口文档里用
 
-        sha256: Annotated[str | None, Form(max_length=64, description="秒传：不带 file 和 upload_id，只给内容的 SHA-256、"
-                                           "size 和 filename；网盘里已有这份内容就直接建记录，没有报 need_upload，再正常上传")] = None,
-        size: Annotated[int | None, Form(ge=0, description="秒传时文件的字节数")] = None,
-        filename: Annotated[str | None, Form(max_length=255, description="秒传时原文件名，用来定扩展名和默认名称")] = None,
-        mime: Annotated[str | None, Form(max_length=255, description="秒传时文件类型")] = None,
+        sha256: Annotated[str | None, Form(max_length=64, description="秒传：不带 file 和 upload_id，只给内容的 SHA-256、"  # i18n: 接口文档里用
+                                           "size 和 filename；网盘里已有这份内容就直接建记录，没有报 need_upload，再正常上传")] = None,  # i18n: 接口文档里用
+        size: Annotated[int | None, Form(ge=0, description="秒传时文件的字节数")] = None,  # i18n: 接口文档里用
+        filename: Annotated[str | None, Form(max_length=255, description="秒传时原文件名，用来定扩展名和默认名称")] = None,  # i18n: 接口文档里用
+        mime: Annotated[str | None, Form(max_length=255, description="秒传时文件类型")] = None,  # i18n: 接口文档里用
     ):
         tree = drive.load_tree(db, user)
         drive.get_folder(tree, folder_id)
         ports.guard_folder(tree, folder_id)
         parts = drive.split_rel_path(rel_path) if rel_path else []
         if on_conflict == "version" and not can(user, "files:edit"):
-            raise HTTPException(403, "没有编辑权限，不能将同名文件保存为新版本")
+            raise HTTPException(403, i18n.local(T("version.deny")))
         if file is None and not upload_id and sha256:
             original = Path(filename or "").name
             ext = check_ext(original)
@@ -210,7 +214,7 @@ def add(router: APIRouter, g: Guards) -> None:
         folders = [drive.get_folder(tree, fid) for fid in body.folder_ids]
         # 受限文件夹本身移到哪里都还是受限的；它外面的不受限子文件夹和文件不能借「移动」挪出受限范围
         drive.guard_leave_restricted(tree, user, [i.folder_id for i in moving] +
-                                     [f.parent_id for f in folders if not drive.keeps_closed(tree, f)], body.target_id, "移动")
+                                     [f.parent_id for f in folders if not drive.keeps_closed(tree, f)], body.target_id, T("verb.move"))
         for item in moving:
             if item.folder_id != body.target_id:
                 item.folder_id = body.target_id
@@ -220,7 +224,7 @@ def add(router: APIRouter, g: Guards) -> None:
         for fid in body.folder_ids:
             f = drive.get_folder(tree, fid)
             if body.target_id is not None and (body.target_id == f.id or body.target_id in tree.descendants(f.id)):
-                raise HTTPException(400, f"不能将“{f.name}”移动到自身")
+                raise HTTPException(400, i18n.local(T("move.self", name=f.name)))
             if f.parent_id != body.target_id:
                 f.parent_id = body.target_id
                 f.name = drive.unique_folder_name(db, body.target_id, f.name, exclude=f.id)
@@ -234,7 +238,7 @@ def add(router: APIRouter, g: Guards) -> None:
         now = drive.utcnow()
         items = alive(db, parse_ids(ids), drive.load_tree(db, user))
         ports.guard_files(items)
-        trashcare.check_owner(user, [i.created_by for i in items], "文件")
+        trashcare.check_owner(user, [i.created_by for i in items], T("own.files"))
         for item in items:
             item.deleted_at = now
             item.updated_by = username(user)
@@ -250,7 +254,7 @@ def add(router: APIRouter, g: Guards) -> None:
         for fid in [int(x) for x in folder_ids.split(",") if x.strip()]:
             f = tree_all.folders.get(fid)
             if f is None or f.deleted_at is None:
-                raise HTTPException(404, "回收站中不存在此文件夹")
+                raise HTTPException(404, i18n.local(T("trash.folder")))
             if f.parent_id is not None and f.parent_id not in tree.folders:
                 # 自己就是受限或私有的，放到根目录也还是
                 f.parent_id = None if drive.keeps_closed(tree_all, f) else _restore_place(tree, tree_all, f.parent_id)
@@ -263,7 +267,7 @@ def add(router: APIRouter, g: Guards) -> None:
             item = db.get(FileItem, fid)
             # 看不到原文件夹（受限、私有项目）就当不存在，不能借恢复把文件挪到根目录给所有人看
             if item is None or item.deleted_at is None or not tree_all.visible(item.folder_id):
-                raise HTTPException(404, "回收站中不存在此文件")
+                raise HTTPException(404, i18n.local(T("trash.file")))
             if not tree.visible(item.folder_id):  # 原文件夹自己也在回收站里
                 item.folder_id = _restore_place(tree, tree_all, item.folder_id)
             item.deleted_at = None
@@ -273,7 +277,7 @@ def add(router: APIRouter, g: Guards) -> None:
             db.flush()
             ports.reindex(db, item)  # 在回收站里时检索可能已经把它去掉了
         if names:
-            rt.host.audit(db, user, "file.restore", "、".join(names[:5]) + (f" 等 {len(names)} 项" if len(names) > 5 else ""),
+            rt.host.audit(db, user, "file.restore", T("names.items", names=names[:5], n=len(names)) if len(names) > 5 else T("names", names=names),
                   request=request)
         db.commit()
 
@@ -281,24 +285,24 @@ def add(router: APIRouter, g: Guards) -> None:
     def purge(user: Viewer, db: DB, request: Request, ids: str = "", folder_ids: str = ""):
         """彻底删除（仅超级管理员）：只删回收站里的。记录马上删掉，原文件再留几天才真删
         （trashcare.py），这期间还能从服务器上找回。"""
-        require_admin(db, request, user, "永久删除文件")
+        require_admin(db, request, user, T("step.purge"))
         tree = drive.load_tree(db, user, include_trashed=True)
         for fid in [int(x) for x in folder_ids.split(",") if x.strip()]:
             f = tree.folders.get(fid)
             if f is None:
-                raise HTTPException(404, "回收站中不存在此文件夹")
+                raise HTTPException(404, i18n.local(T("trash.folder")))
             trashcare.see_all(db, tree, f, include_trashed=True)
             if f.deleted_at is None:
-                raise HTTPException(400, "只能永久删除回收站中的文件夹")
+                raise HTTPException(400, i18n.local(T("purge.folder")))
             trashcare.purge_folder(db, f, username(user))
             rt.host.audit(db, user, "folder.purge", f.name)
             db.flush()
         for fid in [int(x) for x in ids.split(",") if x.strip()]:
             item = db.get(FileItem, fid)
             if item is None or not tree.visible(item.folder_id):
-                raise HTTPException(404, "回收站中不存在此文件")
+                raise HTTPException(404, i18n.local(T("trash.file")))
             if item.deleted_at is None:
-                raise HTTPException(400, "只能永久删除回收站中的文件")
+                raise HTTPException(400, i18n.local(T("purge.file")))
             name = item.name
             trashcare.purge_file(db, item, username(user))
             rt.host.audit(db, user, "file.purge", name)

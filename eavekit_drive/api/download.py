@@ -5,6 +5,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
 
+from eavekit import i18n
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from starlette.background import BackgroundTask
@@ -13,6 +14,7 @@ from .. import derive, pdf, work, zipstream
 from .. import service as drive
 from ..models import FileItem
 from ..ports import rt, setting
+from ..text import T, why
 from ._common import Guards, alive, all_local, download_name, existing_path, log_download, parse_ids, temp_zip
 
 # ---------------- 下载 ----------------
@@ -42,7 +44,7 @@ def add(router: APIRouter, g: Guards) -> None:
         rt.host.release(db)  # 打包传输可能几分钟：期间不占数据库连接
         return StreamingResponse(zipstream.stream(list(zip(names, paths, strict=False))), media_type="application/zip",
                                  headers={"Content-Disposition": "attachment; filename*=utf-8''"
-                                          + quote(f"材料_{datetime.now():%Y%m%d%H%M%S}.zip")})
+                                          + quote(i18n.local(T("zip.files", at=f"{datetime.now():%Y%m%d%H%M%S}")))})
 
     @router.get("/to-jpg")
     def to_jpg(ids: str, user: Downloader, db: DB, request: Request):
@@ -50,12 +52,12 @@ def add(router: APIRouter, g: Guards) -> None:
         items = alive(db, parse_ids(ids), drive.load_tree(db, user))
         not_pdf = [i.name for i in items if i.ext != "pdf"]
         if not_pdf:
-            raise HTTPException(400, f"只能转换 PDF：{not_pdf}")
+            raise HTTPException(400, i18n.local(T("jpg.only", names=not_pdf)))
         dpi = setting("pdf_dpi")
         srcs = all_local(db, items)
         counts = [item.page_count or pdf.page_count(src) for item, src in zip(items, srcs, strict=False)]
         if sum(counts) > MAX_JPG_PAGES:
-            raise HTTPException(400, f"单次最多转换 {MAX_JPG_PAGES} 页，已选 {sum(counts)} 页，请分批转换")
+            raise HTTPException(400, i18n.local(T("jpg.many", most=MAX_JPG_PAGES, n=sum(counts))))
         log_download(db, user, request, "jpg", items)
         rt.host.release(db)  # 渲染可能要一两分钟：期间不占数据库连接
         try:
@@ -66,9 +68,9 @@ def add(router: APIRouter, g: Guards) -> None:
                 out = work.call("render_pages", str(src), sha, list(range(1, n + 1)), dpi)
                 pages.append((item, [Path(p) for p in out]))
         except MemoryError:
-            raise HTTPException(400, "页面过大，服务器内存不足，请下载后在本机转换") from None
+            raise HTTPException(400, i18n.local(T("jpg.memory"))) from None
         except (RuntimeError, ValueError) as e:  # PyMuPDF 打不开时抛 RuntimeError 的子类
-            raise HTTPException(400, f"PDF 无法解析：{e}") from None
+            raise HTTPException(400, i18n.local(T("pdf.bad", why=why(e)))) from None
         if len(pages) == 1 and len(pages[0][1]) == 1:
             fname = Path(download_name(items[0])).stem + ".jpg"
             return Response(pages[0][1][0].read_bytes(), media_type="image/jpeg",
@@ -81,5 +83,5 @@ def add(router: APIRouter, g: Guards) -> None:
                 folder = pdf._unique(Path(download_name(item)).stem or "file", used)
                 for i, p in enumerate(paths, start=1):
                     zf.write(p, arcname=f"{folder}_{i}.jpg" if flat else f"{folder}/{i}.jpg")
-        stem = Path(download_name(items[0])).stem if flat else "图片"
+        stem = Path(download_name(items[0])).stem if flat else i18n.local(T("zip.images"))
         return FileResponse(out, filename=f"{stem}.zip", background=BackgroundTask(out.unlink, missing_ok=True))

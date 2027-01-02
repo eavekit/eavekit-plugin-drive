@@ -7,8 +7,11 @@ from collections.abc import Callable
 from typing import Any
 
 import anyio
+from eavekit import i18n
 from fastapi import HTTPException, Request, Response
 from fastapi.routing import APIRoute
+
+from ..text import T
 
 MB = 1024 * 1024
 SPARE = 2 * MB  # 表单里文件以外的部分：说明、标签和分隔行
@@ -40,7 +43,7 @@ def gate(who: Any, most: Callable[[], int]) -> type[APIRoute]:
 
 
 def too_large(limit: int) -> HTTPException:
-    return HTTPException(413, f"文件超过 {limit // MB} MB 上限")
+    return HTTPException(413, i18n.local(T("large", mb=limit // MB)))
 
 
 def counted(receive: Any, limit: int) -> Any:

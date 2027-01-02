@@ -7,6 +7,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import BinaryIO
 
+from eavekit import i18n
+
+from .text import T
 from .work import conf
 
 
@@ -14,14 +17,14 @@ def _http_error(status: int, msg: str) -> Exception:
     # 用到时才引入：缩略图、页面图的子进程也要引入本模块，带上整个 fastapi 每次启动要多花一半时间
     from fastapi import HTTPException
 
-    return HTTPException(status, msg)
+    return HTTPException(status, i18n.local(msg))
 
 
 def resolve(rel_path: str) -> Path:
     root = conf().files_dir.resolve()
     p = (root / rel_path).resolve()
     if root not in p.parents:
-        raise _http_error(400, "非法的文件路径")
+        raise _http_error(400, T("path.bad"))
     return p
 
 
@@ -42,7 +45,7 @@ def save_stream(src: BinaryIO, ext: str, max_bytes: int) -> tuple[str, int, str]
             while chunk := src.read(1024 * 1024):
                 size += len(chunk)
                 if size > max_bytes:
-                    raise _http_error(413, f"文件超过 {max_bytes // 1024 // 1024} MB 上限")
+                    raise _http_error(413, T("large", mb=max_bytes // 1024 // 1024))
                 h.update(chunk)
                 out.write(chunk)
     except BaseException:

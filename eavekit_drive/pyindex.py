@@ -96,9 +96,9 @@ def content_backfill_start() -> None:
             with rt.host.background() as db:
                 n = content_backfill(db)
             if n:
-                logging.getLogger(__name__).info("正文拼音词补建完成：%d 个文件", n)
+                logging.getLogger(__name__).info("正文拼音词补建完成：%d 个文件", n)  # i18n: 日志
         except Exception as e:  # noqa: BLE001
-            logging.getLogger(__name__).error("正文拼音词补建失败：%s", e)
+            logging.getLogger(__name__).error("正文拼音词补建失败：%s", e)  # i18n: 日志
 
     threading.Thread(target=run, name="pyindex-backfill", daemon=True).start()
 
