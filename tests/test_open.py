@@ -283,6 +283,7 @@ def test_old_files_get_an_address(box):
 
 
 def test_filling_in_addresses_is_not_an_edit(box):
+    rt.queue.stop()  # 后台做完缩略图也会动更新时间
     with box.site.session() as db:
         db.execute(text("UPDATE files SET link_key = NULL, updated_at = NULL"))
         db.commit()
