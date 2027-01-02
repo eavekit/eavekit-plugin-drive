@@ -15,7 +15,7 @@ export async function instant(host, path, form, file, { onHash, onHashed } = {})
   for (const [k, v] of form.entries()) if (!(v instanceof Blob)) fd.append(k, v)
   fd.append('sha256', sha)
   fd.append('size', String(file.size))
-  fd.append('filename', file.name || '未命名')
+  fd.append('filename', file.name || '未命名') // i18n: 存下来的文件名
   if (file.type) fd.append('mime', file.type)
   try {
     return await host.api.uploadPlain(path, fd)

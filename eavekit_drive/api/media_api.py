@@ -2,6 +2,7 @@
 
 from typing import Annotated
 
+from eavekit import i18n
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from sqlalchemy import select
 
@@ -10,6 +11,7 @@ from .. import service as drive
 from ..models import FileItem
 from ..ports import can
 from ..schemas import FileOut
+from ..text import T, why
 from ._common import Guards, alive, file_out, takes
 
 
@@ -30,15 +32,15 @@ def add(router: APIRouter, g: Guards) -> None:
         tree = drive.load_tree(db, user)
         item = alive(db, [file_id], tree)[0]
         if item.ext not in media.VIDEO_EXTS:
-            raise HTTPException(400, "只有视频可以设置封面")
+            raise HTTPException(400, i18n.local(T("poster.video")))
         if not item.sha256:
-            raise HTTPException(409, "文件正在处理，请稍后重试")
+            raise HTTPException(409, i18n.local(T("poster.wait")))
         if media.has_poster(item) and not can(user, "files:edit"):
             return file_out(item, tree)
         try:
             lq = media.save_poster(item.sha256, image.file.read(media.POSTER_MAX_BYTES + 1))
         except ValueError as e:
-            raise HTTPException(400, str(e)) from None
+            raise HTTPException(400, i18n.local(why(e))) from None
         # 同一内容的副本共用一份缩略图，时长尺寸一起记上
         for f in db.scalars(select(FileItem).where(FileItem.sha256 == item.sha256)):
             f.meta = media.poster_meta(f.meta, duration, width, height, lq)

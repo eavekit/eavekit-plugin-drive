@@ -13,10 +13,10 @@ from ._common import Guards
 
 def build(host: Any) -> list[APIRouter]:
     g = Guards(host)
-    router = APIRouter(prefix="/files", tags=["网盘"])
+    router = APIRouter(prefix="/files", tags=["网盘"])  # i18n: 接口文档里用
     for part in (folders, listing, download, items, versions, media_api, edit):
         part.add(router, g)
     # <img> 带不了登录信息，缩略图和页面图单独一组，每个接口自己核对签名
-    preview = APIRouter(prefix="/files", tags=["网盘"], dependencies=[public("地址里带短期签名，每个接口自己核对")])
+    preview = APIRouter(prefix="/files", tags=["网盘"], dependencies=[public("地址里带短期签名，每个接口自己核对")])  # i18n: 接口文档里用
     preview_api.add(preview, g)
     return [router, preview]

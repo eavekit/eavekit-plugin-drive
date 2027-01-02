@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from . import service as drive
 from .models import FileItem, FileText
 from .ports import can, rt
+from .text import T
 
 
 @dataclass(frozen=True)
@@ -83,4 +84,4 @@ def look(db: Session, user: Any, ids: Collection[int]) -> dict[int, Shown]:
     return {i: Shown(name, rt.site.link(i)) for i, name in rows}
 
 
-FILES = Source("file", "文件", read, visible, every, within, aside)
+FILES = Source("file", T("file"), read, visible, every, within, aside)

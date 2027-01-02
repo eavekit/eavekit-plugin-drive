@@ -9,12 +9,14 @@ import logging
 import threading
 from typing import Any
 
+from eavekit import i18n
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import derive, work
 from .models import FileItem, FileText
 from .ports import emit, rt
+from .text import T
 
 log = logging.getLogger(__name__)
 
@@ -22,6 +24,12 @@ log = logging.getLogger(__name__)
 TIMEOUT = 300
 # 这些 meta 是从文件内容里算出来的，内容换了就作废；来源、品牌、训练产物标记等其余的跟着文件走
 CONTENT_META = ("lqip", "motion", "taken_at", "make", "model", "gps", "fields", "ocr", "duration", "video_size", "gallery")
+
+
+def failure(meta: dict[str, Any] | None) -> str:
+    """处理失败的原因。存的是中文，显示时换成对方的语言；站点自己写的原样给。"""
+    told, broken = str((meta or {}).get("derive_error") or ""), T("job.broken")
+    return broken if told == broken else told or T("job.failed")
 
 
 class Queue:
@@ -81,7 +89,7 @@ class LocalQueue(Queue):
         item = db.get(FileItem, file_id)
         if item is None or item.derive_state != "failed":
             return []
-        return [{"id": 0, "kind": "derive", "state": "failed", "error": str((item.meta or {}).get("derive_error") or "处理失败"),
+        return [{"id": 0, "kind": "derive", "state": "failed", "error": i18n.local(failure(item.meta)),
                  "attempts": 1, "retry_at": None, "auto": False}]
 
     def summary(self, db):
@@ -135,7 +143,7 @@ class LocalQueue(Queue):
                 res = work.call("derive", path, ext, sha, timeout=TIMEOUT)
             except Exception as e:  # noqa: BLE001  坏文件只记错误，不影响别的
                 log.warning("处理文件 %s 失败：%s", fid, e)
-                err = "无法处理此文件，文件可能已损坏"  # 原文里有服务器上的路径，只记日志
+                err = str(T("job.broken"))  # 原文里有服务器上的路径，只记日志
             item = db.get(FileItem, fid, with_for_update=True, populate_existing=True)
             if item is None or item.storage_path != path or item.derive_state != "queued":
                 db.rollback()  # 期间内容换了或者删了，这次结果不要，换了的还排着

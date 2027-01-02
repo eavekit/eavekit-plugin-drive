@@ -6,12 +6,14 @@
 
 import re
 
+from eavekit import i18n
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import FileItem, FileVersion
 from ..ports import rt
+from ..text import T
 
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 
@@ -29,7 +31,7 @@ def take(db: Session, sha256: str, size: int | None) -> tuple[str, int, str]:
     """上传接口用：按哈希取已有内容，返回和存文件一样的 (存储路径, 字节数, SHA-256)；没有就抛 DriveHost.need_upload。"""
     sha = (sha256 or "").strip().lower()
     if not SHA_RE.match(sha) or size is None or size < 0:
-        raise HTTPException(422, "sha256 应为 64 位十六进制，size 应为文件字节数")
+        raise HTTPException(422, i18n.local(T("hash.bad")))
     path = find(db, sha, size)
     if path is None:
         raise rt.site.need_upload()

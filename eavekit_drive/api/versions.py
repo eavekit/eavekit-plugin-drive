@@ -3,6 +3,7 @@
 from pathlib import Path
 from typing import Annotated
 
+from eavekit import i18n
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from sqlalchemy import select
 
@@ -12,6 +13,7 @@ from ..models import FileItem, FileVersion
 from ..ports import rt, username
 from ..processing import content_changed
 from ..schemas import FileOut, VersionOut
+from ..text import T
 from . import instant
 from ._common import Guards, alive, check_ext, download_name, file_out, pick, store, takes
 
@@ -28,7 +30,7 @@ def lock(db, item: FileItem) -> None:
     """改内容之前锁住这一行并重新读：存文件可能要好几秒，这期间别人可能已经传了新版本，照旧值归档会把那份弄丢。"""
     db.refresh(item, with_for_update=True)
     if item.deleted_at is not None:
-        raise HTTPException(404, "文件不存在或已删除")
+        raise HTTPException(404, i18n.local(T("file.gone")))
 
 
 def put_version(db, item: FileItem, user, rel: str, size: int, sha: str, ext: str) -> None:
@@ -56,7 +58,7 @@ def add(router: APIRouter, g: Guards) -> None:
     @takes(router, "/{file_id}/versions", Editor, response_model=FileOut, status_code=201)
     def new_version(file_id: int, user: Editor, db: DB, file: Annotated[UploadFile | None, File()] = None,
                     upload_id: Annotated[str | None, Form()] = None,
-                    sha256: Annotated[str | None, Form(max_length=64, description="秒传，同 POST /files")] = None,
+                    sha256: Annotated[str | None, Form(max_length=64, description="秒传，同 POST /files")] = None,  # i18n: 接口文档里用
                     size: Annotated[int | None, Form(ge=0)] = None,
                     filename: Annotated[str | None, Form(max_length=255)] = None):
         """上传新版本：旧的进历史版本，名称、标签、公开与否不变；缩略图和文字自动重做。"""
@@ -84,7 +86,7 @@ def add(router: APIRouter, g: Guards) -> None:
         ports.guard_files([item])
         v = db.get(FileVersion, version_id)
         if v is None or v.file_id != item.id:
-            raise HTTPException(404, "版本不存在")
+            raise HTTPException(404, i18n.local(T("version.none")))
         put_version(db, item, user, v.storage_path, v.size, v.sha256, v.ext)
         db.commit()
         rt.queue.kick()

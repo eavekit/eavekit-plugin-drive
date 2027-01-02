@@ -13,6 +13,7 @@ from .models import Base
 from .photos import Photos
 from .ports import DriveHost, rt
 from .processing import LocalQueue, Queue
+from .text import T
 
 __all__ = ["DriveHost", "DrivePlugin", "LocalQueue", "Queue"]
 
@@ -24,39 +25,39 @@ class DrivePlugin(Plugin):
     title = "网盘"
     tags = ("文件",)
     protocol = "0.1"
-    version = "0.2.3"
+    version = "0.2.4"
     project = "eavekit/eavekit-plugin-drive"
     needs = ("storage", "step_up")  # 站点自己放文件的不用 storage，见 __init__
     uses = ("vault", "search")
     provides = ("files.photos",)
-    kinds = (Kind("file", "文件", finding.look),)
+    kinds = (Kind("file", T("file"), finding.look),)
     sources = (finding.FILES,)
     large_bodies = (("POST", "/files"), ("POST", "/files/{file_id}/versions"))
     metadata = Base.metadata
     permissions = (
-        Permission("files:view", "查看文件列表和预览", "网盘"),
-        Permission("files:download", "下载原文件", "网盘"),
-        Permission("files:upload", "上传、新建和复制", "网盘"),
-        Permission("files:edit", "重命名、移动、编辑和上传新版本", "网盘"),
-        Permission("files:delete", "删除自己上传的文件", "网盘"),
-        Permission("files:delete_any", "删除任何人的文件", "网盘"),
-        Permission("files:restricted", "查看受限文件夹", "网盘"),
-        Permission("files:purge", "永久删除文件和历史版本", "网盘"),
+        Permission("files:view", T("perm.view"), T("plugin.title")),
+        Permission("files:download", T("perm.download"), T("plugin.title")),
+        Permission("files:upload", T("perm.upload"), T("plugin.title")),
+        Permission("files:edit", T("perm.edit"), T("plugin.title")),
+        Permission("files:delete", T("perm.delete"), T("plugin.title")),
+        Permission("files:delete_any", T("perm.delete_any"), T("plugin.title")),
+        Permission("files:restricted", T("perm.restricted"), T("plugin.title")),
+        Permission("files:purge", T("perm.purge"), T("plugin.title")),
     )
     settings = (
-        Setting("max_upload_mb", "单个文件上限", 200, unit="MB", least=1, most=102400),
-        Setting("allowed_extensions", "允许上传的扩展名", EXTENSIONS, "多个用逗号分隔"),
-        Setting("trash_keep_days", "回收站保留天数", 30, "到期后自动永久删除，0 表示不自动删除", unit="天", least=0, most=3650),
-        Setting("purge_hold_days", "永久删除后的原文件保留天数", 7, unit="天", least=0, most=3650),
-        Setting("thumb_side", "缩略图边长", 480, unit="像素", least=32, most=2000),
-        Setting("preview_dpi", "PDF 预览的分辨率", 110, unit="DPI", least=36, most=400),
-        Setting("preview_max_pages", "PDF 预先生成页数", 60, "其余页面在打开时生成", unit="页", least=1, most=5000),
-        Setting("pdf_dpi", "PDF 转图片的分辨率", 300, unit="DPI", least=36, most=600),
+        Setting("max_upload_mb", T("set.upload"), 200, unit="MB", least=1, most=102400),
+        Setting("allowed_extensions", T("set.ext"), EXTENSIONS, T("set.ext.help")),
+        Setting("trash_keep_days", T("set.trash"), 30, T("set.trash.help"), unit=T("unit.day"), least=0, most=3650),
+        Setting("purge_hold_days", T("set.hold"), 7, unit=T("unit.day"), least=0, most=3650),
+        Setting("thumb_side", T("set.thumb"), 480, unit=T("unit.px"), least=32, most=2000),
+        Setting("preview_dpi", T("set.preview"), 110, unit="DPI", least=36, most=400),
+        Setting("preview_max_pages", T("set.pages"), 60, T("set.pages.help"), unit=T("unit.page"), least=1, most=5000),
+        Setting("pdf_dpi", T("set.pdf"), 300, unit="DPI", least=36, most=600),
     )
     migrations = (Migration("search_indexes", lambda db: indexes.create(db.connection()), new_site=True),)
     tasks = (
-        Task("网盘永久删除到期清理", trashcare.release_holds),
-        Task("网盘回收站自动清空", trashcare.auto_empty),
+        Task("网盘永久删除到期清理", trashcare.release_holds, title=T("task.holds")),
+        Task("网盘回收站自动清空", trashcare.auto_empty, title=T("task.trash")),
     )
 
     def __init__(self, site: DriveHost | None = None, queue: Queue | None = None) -> None:

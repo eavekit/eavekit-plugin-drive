@@ -6,6 +6,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Any
 
+from eavekit import i18n
 from fastapi import APIRouter, HTTPException, Request, UploadFile
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -15,6 +16,7 @@ from .. import service as drive
 from ..models import FileItem
 from ..ports import extensions, rt, setting
 from ..schemas import FileOut
+from ..text import T
 from .gate import gate
 
 
@@ -48,11 +50,11 @@ def parse_ids(ids: str) -> list[int]:
     try:
         out = [int(x) for x in ids.split(",") if x.strip()]
     except ValueError:
-        raise HTTPException(400, "ids 格式错误") from None
+        raise HTTPException(400, i18n.local(T("ids.bad"))) from None
     if not out:
-        raise HTTPException(400, "没有选择文件")
+        raise HTTPException(400, i18n.local(T("ids.none")))
     if len(out) > 500:
-        raise HTTPException(400, "一次最多 500 个文件")
+        raise HTTPException(400, i18n.local(T("ids.many", n=500)))
     return out
 
 
@@ -61,7 +63,7 @@ def alive(db, ids: list[int], tree: drive.Tree | None = None) -> list[FileItem]:
     by_id = {r.id: r for r in rows if tree is None or tree.visible(r.folder_id)}
     missing = [i for i in ids if i not in by_id]
     if missing:
-        raise HTTPException(404, f"文件不存在或已删除：{missing}")
+        raise HTTPException(404, i18n.local(T("files.gone", ids=missing)))
     return [by_id[i] for i in ids]  # 保持请求顺序
 
 
@@ -119,7 +121,7 @@ def file_out(item: FileItem, tree: drive.Tree, **extra) -> FileOut:
 def check_ext(filename: str) -> str:
     ext = storage.ext_of(filename)
     if ext not in extensions():
-        raise HTTPException(400, (f"不支持的文件类型 .{ext}" if ext else "文件没有扩展名") + f"，允许：{setting('allowed_extensions')}")
+        raise HTTPException(400, i18n.local(T("ext.bad", ext=ext, all=setting("allowed_extensions")) if ext else T("ext.none", all=setting("allowed_extensions"))))
     return ext
 
 
@@ -142,5 +144,5 @@ def pick(file: UploadFile | None, upload_id: str | None, user: Any) -> UploadFil
     if upload_id:
         return rt.site.take_upload(upload_id, user)
     if file is None:
-        raise HTTPException(422, "缺少文件，要传 file 或 upload_id")
+        raise HTTPException(422, i18n.local(T("form.file")))
     return file
