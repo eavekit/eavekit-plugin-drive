@@ -1,6 +1,8 @@
 """公开文件夹、公开地址和容量保护。"""
 
 import io
+import os
+import time
 from collections import namedtuple
 
 import pytest
@@ -316,6 +318,33 @@ def test_direct_writes_are_not_limited(lab, monkeypatch):
     """站点代码直接存文件的，不看容量和剩余空间。"""
     monkeypatch.setattr(rt.site, "disk_free", lambda: 0)
     assert storage.save_stream(io.BytesIO(b"x"), "txt", 10)[1] == 1
+
+
+def test_changed_while_on_the_old_version(box):
+    """换回旧版期间换了内容，旧版不删副本。再升级后给的是新内容，没改过的不重做。"""
+    other = up(box.boss, "c.jpg", photo(size=(300, 200)), folder_id=box.pub)
+    at, keep = info(box.boss, box.a)["open_path"], other["open_path"]
+    assert code(box, at) == code(box, keep) == 200
+    with box.site.session() as db:
+        for p in rt.site.public_dir().iterdir():
+            os.utime(p, (time.time() + 60,) * 2)
+        opened.drop_old(db)
+        assert len(copies()) == 2
+        path, sha = db.execute(select(FileItem.storage_path, FileItem.sha256).where(FileItem.id == box.b["id"])).one()
+        db.execute(text("UPDATE files SET storage_path = :p, sha256 = :s, updated_at = CURRENT_TIMESTAMP WHERE id = :i"), {"p": path, "s": sha, "i": box.a["id"]})
+        db.commit()
+        os.utime(rt.site.public_dir() / at.rsplit("/", 1)[1], (time.time() - 60,) * 2)
+        opened.drop_old(db)
+    assert copies() == {keep.rsplit("/", 1)[1]}
+    assert Image.open(io.BytesIO(box.out.get(at).content)).size == (640, 480)
+
+
+def test_far_too_many_pixels(box, monkeypatch):
+    """像素多到 Pillow 不肯打开的，当作没有，不报错。"""
+    at = info(box.boss, box.a)["open_path"]
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 1000)
+    monkeypatch.setattr(opened, "_bad", {})  # 记下的失败不要带到别的测试里
+    assert code(box, at) == code(box, at.replace(".jpg", "-400.webp")) == 404
 
 
 # ---------------- 容量 ----------------

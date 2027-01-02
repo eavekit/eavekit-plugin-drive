@@ -14,12 +14,13 @@ import re
 import threading
 import time
 from collections.abc import Callable, Collection, Iterable
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from eavekit import i18n
 from fastapi import HTTPException
+from PIL import Image
 from sqlalchemy import event, inspect, select
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
@@ -178,7 +179,7 @@ def picture(db: Session, item: FileItem, width: int | None) -> Path | None:
                 with tmp.open("wb") as fh:
                     clean.strip(src, fh)
             tmp.replace(out)
-        except (OSError, SyntaxError, ValueError, MemoryError, TimeoutError) as e:
+        except (OSError, SyntaxError, ValueError, MemoryError, TimeoutError, Image.DecompressionBombError) as e:
             log.warning("公开图片 %s 做不出来：%s", item_id, e)
             for k in [k for k, t in _bad.items() if t <= time.monotonic()]:
                 del _bad[k]
@@ -219,6 +220,20 @@ def sweep(db: Session, key: str = "") -> int:
             have -= {k for k, folder in rows if folder in ids}
     drop(have)
     return len(have)
+
+
+def drop_old(db: Session) -> None:
+    """启动时调：做好以后文件又改过的，副本删掉重做。换回旧版期间换了内容，旧版不会来删。"""
+    root = rt.site.public_dir()
+    made: dict[str, float] = {}
+    for p in root.iterdir() if root.is_dir() else ():
+        if m := NAME.match(p.name):
+            made[m[1]] = min(p.stat().st_mtime, made.get(m[1], float("inf")))
+    keys = sorted(made)
+    for i in range(0, len(keys), 500):
+        rows = db.execute(select(FileItem.link_key, FileItem.updated_at).where(FileItem.link_key.in_(keys[i:i + 500]), FileItem.updated_at.is_not(None)))
+        # 数据库的时间只到秒，多算一秒：多删一张只是重做
+        drop({k for k, at in rows if (drive.aware(at) + timedelta(seconds=1)).timestamp() > made[k]})
 
 
 WATCHED = {Folder: ("parent_id", "restricted", "deleted_at", "open_at", "system"), FileItem: ("folder_id", "deleted_at", "link_key")}

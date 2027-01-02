@@ -115,7 +115,7 @@ If the gateway serves them, images that have already been made can stay availabl
 - `keep_free_mb` is the disk space to keep free, 512 MB by default. When either limit is reached, uploads are refused with a 507 and everything else keeps working.
 - Uploads are first written to the system's temporary folder. If the system disk is small or `/tmp` is in memory, set the `TMPDIR` environment variable to a folder on another disk.
 - Both limits are checked only in Drive's own routes for uploading, adding versions, creating and saving online. Copies share the same content and take no extra space. Site code that calls `storage.save_stream` directly is never checked or refused. If it then adds rows to `files` or `file_versions`, those count as used space.
-- `max_image_mp` limits the pixels of an image. Larger ones don't get thumbnails or WebP, but their public address still serves the original size. Lower it on servers with little memory.
+- `max_image_mp` limits the pixels of an image. Larger ones don't get thumbnails or WebP, but their public address still serves the original size, up to 240 million pixels. Lower it on servers with little memory.
 
 ### Background processing
 

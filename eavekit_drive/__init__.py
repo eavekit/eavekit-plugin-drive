@@ -95,6 +95,7 @@ class DrivePlugin(Plugin):
             opened.fill(db)
             db.commit()
             opened.sweep(db)
+            opened.drop_old(db)
         self.queue.start()
 
     def stop(self) -> None:
