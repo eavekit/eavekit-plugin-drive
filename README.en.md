@@ -114,7 +114,7 @@ The package is `eavekit-drive-web`. It has only the logic, needs Vue 3.5, and in
 
 No other plugin is required.
 
-- Requires framework 0.1.32 or later. `pymupdf` and `pillow` are for thumbnails and PDFs, and `python-multipart` is for receiving upload forms. They're installed along with it. To install the plugin from the admin panel, install these three packages in your site's environment first.
+- Requires framework 0.1.32 or later. `pymupdf` and `pillow` are for thumbnails and PDFs, and `python-multipart` is for receiving upload forms. They're installed along with it. Use `pymupdf` 1.x: 2.0 and later have no Alpine packages. To install the plugin from the admin panel, install these three packages in your site's environment first.
 - Optional: `pypinyin`, for pinyin search. Without it, everything else works.
 - Required: the site's `Host` provides `step_up`, called before permanent deletion. With the default storage location, it also has to provide `storage` and set `data_dir`. That isn't needed if you write your own `files_dir` and `derived_dir`.
 - `kit.large_bodies` includes two upload routes. Sites and reverse proxies that limit the size of request bodies have to allow `max_upload_mb` plus 2 MB. Don't remove the limit altogether. The plugin checks the sign-in and permissions before it accepts the content, and stops when the limit is exceeded.

@@ -114,7 +114,7 @@ kit = Kit(Site(), [DrivePlugin(Mine())])
 
 没有必须安装的插件。
 
-- 需要框架 0.1.32 以上。`pymupdf`、`pillow` 用于缩略图和 PDF，`python-multipart` 用于接收上传的表单，会一起安装。需要在后台安装时，先在站点的环境中安装这三个包。
+- 需要框架 0.1.32 以上。`pymupdf`、`pillow` 用于缩略图和 PDF，`python-multipart` 用于接收上传的表单，会一起安装。`pymupdf` 使用 1.x，2.0 以上没有 Alpine 的安装包。需要在后台安装时，先在站点的环境中安装这三个包。
 - 可选：`pypinyin`，用于拼音搜索，未安装时其他功能不受影响。
 - 必需：站点的 `Host` 提供 `step_up`，永久删除之前调用。使用默认存放位置时还需要提供 `storage` 并设置 `data_dir`；自行编写了 `files_dir` 和 `derived_dir` 时不需要。
 - `kit.large_bodies` 中包含两个上传接口，限制请求体大小的站点和反向代理都需要放宽到 `max_upload_mb` 再加 2 MB，不要设为不限。插件先检查登录和权限，再接收内容，超过上限时停止接收。
@@ -231,7 +231,7 @@ kit = Kit(Site(), [DrivePlugin(Mine())])
 
 ## 升级记录
 
-### 0.2.4
+### 0.2.5
 
 各版本的更新内容、升级方法和能否回退，见 [CHANGELOG.md](CHANGELOG.md)。
 
